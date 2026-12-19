@@ -1,0 +1,95 @@
+import { useEffect, useState } from 'react'
+import {
+  isActivatableTarget,
+  isPanKey,
+  isTypingTarget,
+  resolveKey,
+  type KeyTarget,
+} from '../input/keys'
+import { usePlanStore } from '../store'
+
+const NO_TARGET: KeyTarget = { tagName: 'BODY', isContentEditable: false }
+
+function keyTarget(target: EventTarget | null): KeyTarget {
+  return target instanceof HTMLElement ? target : NO_TARGET
+}
+
+/**
+ * Global editor shortcuts (tools, delete, escape, polygon keys, help, space-to-pan).
+ * Returns whether Space is currently held. Ignored while typing in a field or while the
+ * help dialog is open.
+ */
+export function useEditorKeys(onEscape: () => void): boolean {
+  const [spaceHeld, setSpaceHeld] = useState(false)
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = keyTarget(e.target)
+      const store = usePlanStore.getState()
+      if (isTypingTarget(target) || store.helpOpen) return
+
+      if (e.code === 'Space') {
+        if (isPanKey(e.code, target)) {
+          e.preventDefault()
+          setSpaceHeld(true)
+        }
+        return // on a focused button Space is left to the browser
+      }
+      if (e.ctrlKey || e.metaKey || e.altKey) return
+      if (e.key === 'Enter' && isActivatableTarget(target)) return
+
+      const action = resolveKey(e.key, {
+        dialogOpen: store.helpOpen,
+        tool: store.tool,
+        drawing: store.draft.length > 0,
+        hasSelection: store.selectedId !== null,
+      })
+      switch (action.type) {
+        case 'setTool':
+          store.setTool(action.tool)
+          break
+        case 'escape':
+          onEscape()
+          store.cancelDraft()
+          store.select(null)
+          break
+        case 'closePolygon':
+          e.preventDefault()
+          store.finishPolygon()
+          break
+        case 'undoPoint':
+          e.preventDefault()
+          store.undoDraftPoint()
+          break
+        case 'deleteSelected':
+          if (store.selectedId) {
+            e.preventDefault()
+            store.removeShape(store.selectedId)
+          }
+          break
+        case 'openHelp':
+          store.openHelp()
+          break
+        case 'none':
+          break
+      }
+    }
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code !== 'Space') return
+      if (isPanKey(e.code, keyTarget(e.target))) e.preventDefault()
+      setSpaceHeld(false)
+    }
+    const onBlur = () => setSpaceHeld(false)
+
+    window.addEventListener('keydown', onKeyDown)
+    window.addEventListener('keyup', onKeyUp)
+    window.addEventListener('blur', onBlur)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+      window.removeEventListener('keyup', onKeyUp)
+      window.removeEventListener('blur', onBlur)
+    }
+  }, [onEscape])
+
+  return spaceHeld
+}

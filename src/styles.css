@@ -1,0 +1,248 @@
+:root {
+  --bg: #141827;
+  --surface: #1a2238;
+  --surface-2: #212a46;
+  --text: #f2f3f8;
+  --muted: #aab1c7;
+  --accent: #ff6a3d;
+  --lavender: #9daaf2;
+  --border: rgb(157 170 242 / 0.18);
+  --radius: 10px;
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.app {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.panel {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  gap: 4px;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.35);
+}
+
+.toolbar {
+  top: 50%;
+  left: 12px;
+  flex-direction: column;
+  transform: translateY(-50%);
+}
+
+.zoom-controls {
+  top: 12px;
+  right: 12px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font: inherit;
+  font-size: 18px;
+  color: var(--muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.icon-button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--surface-2);
+  border-color: var(--accent);
+}
+
+.icon-button:focus-visible {
+  outline: 2px solid var(--lavender);
+  outline-offset: 2px;
+}
+
+.icon-button svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.status-bar {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  gap: 24px;
+  padding: 6px 16px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+
+.status-bar strong {
+  margin-left: 6px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.hint {
+  position: absolute;
+  z-index: 1;
+  bottom: 46px;
+  left: 50%;
+  width: max-content;
+  max-width: calc(100% - 160px);
+  padding: 9px 18px;
+  font-size: 13px;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.35);
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(20 24 39 / 0.72);
+}
+
+.dialog {
+  width: min(440px, 100%);
+  padding: 24px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: 0 16px 48px rgb(0 0 0 / 0.5);
+}
+
+.dialog-title {
+  margin: 0 0 12px;
+  font-size: 20px;
+}
+
+.dialog-body p {
+  margin: 0 0 8px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.dialog-dots {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 20px 0;
+}
+
+.dot {
+  width: 8px;
+  height: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+
+.dot-active {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.dialog-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.primary-button,
+.secondary-button,
+.text-button {
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 14px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.primary-button {
+  font-weight: 600;
+  color: var(--bg);
+  background: var(--accent);
+}
+
+.secondary-button {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.text-button {
+  padding-left: 0;
+  color: var(--muted);
+  background: transparent;
+}
+
+.text-button:hover {
+  color: var(--text);
+}
+
+.primary-button:focus-visible,
+.secondary-button:focus-visible,
+.text-button:focus-visible {
+  outline: 2px solid var(--lavender);
+  outline-offset: 2px;
+}

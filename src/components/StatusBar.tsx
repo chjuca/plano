@@ -1,0 +1,78 @@
+import { measure, measureDraft, type Measurement } from '../geometry'
+import { strings } from '../strings'
+import { usePlanStore } from '../store'
+import { zoomPercent } from '../viewport'
+
+const fmt = (n: number) => n.toFixed(2)
+const { status, units } = strings
+
+function Item({ label, value }: { label: string; value: string }) {
+  return (
+    <span>
+      {label}
+      <strong>{value}</strong>
+    </span>
+  )
+}
+
+function MeasurementItems({ m }: { m: Measurement }) {
+  const area = <Item label={status.area} value={`${fmt(m.area)} ${units.squareMeters}`} />
+  switch (m.kind) {
+    case 'rect':
+      return (
+        <>
+          <Item label={status.size} value={`${fmt(m.width)} × ${fmt(m.height)} ${units.meters}`} />
+          {area}
+        </>
+      )
+    case 'polygon':
+      return (
+        <>
+          {area}
+          <Item label={status.perimeter} value={`${fmt(m.perimeter)} ${units.meters}`} />
+          <Item label={status.points} value={String(m.vertices)} />
+        </>
+      )
+    case 'circle':
+      return (
+        <>
+          <Item label={status.radius} value={`${fmt(m.radius)} ${units.meters}`} />
+          <Item label={status.diameter} value={`${fmt(m.diameter)} ${units.meters}`} />
+          {area}
+          <Item label={status.circumference} value={`${fmt(m.circumference)} ${units.meters}`} />
+        </>
+      )
+  }
+}
+
+export function StatusBar() {
+  const pointer = usePlanStore((s) => s.pointer)
+  const viewport = usePlanStore((s) => s.viewport)
+  const draft = usePlanStore((s) => s.draft)
+  const live = usePlanStore((s) => s.live)
+  const selected = usePlanStore((s) => s.document.shapes.find((sh) => sh.id === s.selectedId))
+
+  const geometry = live ?? selected ?? null
+  const draftInfo = draft.length > 0 ? measureDraft(draft) : null
+
+  return (
+    <div className="status-bar" role="status" aria-label={strings.statusBarLabel}>
+      <Item
+        label={status.pointer}
+        value={pointer ? `${fmt(pointer.x)}, ${fmt(pointer.y)} ${units.meters}` : status.noPointer}
+      />
+      <Item label={status.zoom} value={`${zoomPercent(viewport)}%`} />
+      {draftInfo ? (
+        <>
+          <Item label={status.points} value={String(draftInfo.vertices)} />
+          <Item label={status.length} value={`${fmt(draftInfo.length)} ${units.meters}`} />
+          {draftInfo.area !== null && (
+            <Item label={status.area} value={`${fmt(draftInfo.area)} ${units.squareMeters}`} />
+          )}
+        </>
+      ) : (
+        geometry && <MeasurementItems m={measure(geometry)} />
+      )}
+    </div>
+  )
+}
