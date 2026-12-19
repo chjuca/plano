@@ -10,4 +10,11 @@ export const theme = {
   shapeFillSelected: 'rgba(255, 106, 61, 0.14)',
   gridMinorAlpha: 0.16,
   gridMajorAlpha: 0.34,
+  /** Print-friendly palette used by the SVG/PNG export (white background, dark strokes, light fills). */
+  print: {
+    background: '#ffffff',
+    stroke: '#1a2238',
+    fill: '#e3e7fb',
+    text: '#1a2238',
+  },
 } as const

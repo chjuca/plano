@@ -9,6 +9,8 @@ beforeEach(() => {
     past: [],
     future: [],
     clearConfirmOpen: false,
+    exportMenuOpen: false,
+    notice: null,
     saveState: 'saved',
     selectedId: null,
     tool: 'select',
@@ -531,6 +533,54 @@ describe('plan store', () => {
     it('tracks the save state', () => {
       st().setSaveState('failed')
       expect(st().saveState).toBe('failed')
+    })
+  })
+
+  describe('import and notices', () => {
+    const st = () => usePlanStore.getState()
+    const imported = { version: 1 as const, shapes: [{ id: 'i', type: 'circle' as const, cx: 0, cy: 0, radius: 1 }] }
+
+    it('replaces the plan in one history step and Undo brings the old plan back', () => {
+      st().addShape(rect)
+      const old = st().document
+      const steps = st().past.length
+      st().importPlan(imported)
+      expect(st().document).toBe(imported)
+      expect(st().past).toHaveLength(steps + 1)
+      st().undo()
+      expect(st().document).toBe(old)
+    })
+    it('resets selection, draft, live, active vertex and the text editor', () => {
+      const id = st().addShape(rect)
+      st().select(id)
+      st().setActiveVertex(0)
+      st().setLive({ type: 'rect', x: 0, y: 0, width: 1, height: 1 })
+      st().beginTextEdit({ id: null, x: 0, y: 0, initial: null })
+      st().importPlan(imported)
+      expect(st().selectedId).toBeNull()
+      expect(st().activeVertex).toBeNull()
+      expect(st().live).toBeNull()
+      expect(st().textEdit).toBeNull()
+      expect(st().draft).toEqual([])
+    })
+    it('importing an identical plan is not a step', () => {
+      st().addShape(rect)
+      const steps = st().past.length
+      st().importPlan({ version: 1, shapes: st().document.shapes.map((s) => ({ ...s })) })
+      expect(st().past).toHaveLength(steps)
+    })
+    it('shows and dismisses a notice, with a new id each time', () => {
+      st().showNotice('success', 'Imported 1 shape')
+      const first = st().notice
+      expect(first).toMatchObject({ kind: 'success', text: 'Imported 1 shape' })
+      st().showNotice('error', 'Nope')
+      expect(st().notice?.id).toBeGreaterThan(first?.id ?? 0)
+      st().dismissNotice()
+      expect(st().notice).toBeNull()
+    })
+    it('tracks the export menu', () => {
+      st().setExportMenuOpen(true)
+      expect(st().exportMenuOpen).toBe(true)
     })
   })
 })

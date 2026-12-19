@@ -1,5 +1,6 @@
 import { usePlanStore } from '../store'
 import { strings } from '../strings'
+import { ExportMenu } from './ExportMenu'
 import { keepFocus } from './keepFocus'
 
 export function PlanControls() {
@@ -50,6 +51,7 @@ export function PlanControls() {
           <path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13M10 11v6M14 11v6" />
         </svg>
       </button>
+      <ExportMenu />
     </div>
   )
 }

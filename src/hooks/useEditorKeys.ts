@@ -28,7 +28,7 @@ export function useEditorKeys(onEscape: () => void): boolean {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = keyTarget(e.target)
       const store = usePlanStore.getState()
-      const dialogOpen = store.helpOpen || store.clearConfirmOpen
+      const dialogOpen = store.helpOpen || store.clearConfirmOpen || store.exportMenuOpen
       if (isTypingTarget(target) || dialogOpen) return
 
       if (e.code === 'Space') {

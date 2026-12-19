@@ -1,5 +1,9 @@
 # Plano
 
+[![CI](https://github.com/chjuca/plano/actions/workflows/ci.yml/badge.svg)](https://github.com/chjuca/plano/actions/workflows/ci.yml)
+
+**Live demo: https://chjuca.github.io/plano/**
+
 A browser floor-plan editor for sketching rooms to scale. Everything is stored in **meters**, never pixels, and drawn on a grid (minor lines every 0.5 m, major every 1 m). Built as a portfolio piece for architecture-minded users.
 
 Stack: Vite, React 19, TypeScript (strict), Konva / react-konva, Zustand, Vitest.
@@ -9,7 +13,7 @@ Stack: Vite, React 19, TypeScript (strict), Konva / react-konva, Zustand, Vitest
 1. **Canvas, grid, zoom, rectangle, selection** — done
 2. **Polygon, circle, wall, text, adding/removing vertices, first-run tutorial** — done
 3. **Undo/redo, autosave to browser storage, "Clear plan" button** — done
-4. Export/import, e2e tests, CI, deploy
+4. **Export/import, end-to-end tests, CI, deploy to GitHub Pages** — done
 
 ## Controls
 
@@ -26,6 +30,7 @@ Stack: Vite, React 19, TypeScript (strict), Konva / react-konva, Zustand, Vitest
 | Add / remove a point | Select a polygon or wall, click a "+" handle to insert a point, click a point and press `Delete` to remove it |
 | Undo / redo | `Ctrl/Cmd+Z`, `Ctrl/Cmd+Shift+Z` or `Ctrl/Cmd+Y`, or the top-left buttons (while drawing a polygon or wall, `Ctrl+Z` removes the last point) |
 | Clear plan | Top-left trash button, after a confirmation; it is one undo step |
+| Export / import | Top-left "Export" menu: PNG image, SVG image, JSON file, or import a JSON file (max 2 MB; Undo restores the previous plan) |
 | Help | `?` key or the "?" button (also shown on the first visit) |
 | Move / resize | Select, then drag the shape or its handles (snaps to 0.5 m, min 0.5 m) |
 | Delete | `Delete` / `Backspace` |
@@ -54,6 +59,12 @@ The viewport and the undo history are not saved. The status bar shows "Saved", "
 - `src/input` — pure keyboard-event decisions (typing / pan key).
 - `src/theme.ts` — canvas (Konva) colors; `src/strings.ts` — every user-visible string.
 
+## Export and import
+
+- **PNG** and **SVG**: the same print-friendly picture (white background, dark strokes, light fills, real wall thickness, labels at their size), 100 px per meter (PNG capped at 4096 px on the longest side). Both are rendered from the plan, so zoom and pan do not matter.
+- **JSON**: `{ "version": 1, "shapes": [...] }`, the same format Plano autosaves. Importing validates every shape; invalid ones are skipped and reported.
+- Files are named `plano-YYYY-MM-DD.<ext>`. Everything happens in your browser: the plan never leaves it.
+
 ## Run
 
 ```sh
@@ -66,5 +77,20 @@ pnpm dev
 ```sh
 pnpm typecheck   # tsc --noEmit
 pnpm lint        # eslint .
-pnpm test        # vitest run (pure modules, node environment)
+pnpm test        # unit tests (vitest, pure modules and the store)
+pnpm build       # production build (BASE_PATH=/plano/ for GitHub Pages)
+pnpm preview     # serve the build
+pnpm exec playwright install chromium   # once
+pnpm e2e         # end-to-end tests (Playwright, Chromium)
 ```
+
+The end-to-end tests drive the UI only and read results through the UI and `localStorage`. Environment variables:
+
+- `E2E_BASE_URL` — where the app is served (default `http://localhost:4173/`; CI uses `http://localhost:4173/plano/`).
+- `PW_CHANNEL=chrome` — use an installed Chrome instead of the downloaded Chromium.
+
+Locally `pnpm e2e` starts `pnpm dev` on port 4173 (or reuses a running server); on CI it serves the production build with `pnpm preview`.
+
+## CI and deploy
+
+`.github/workflows/ci.yml` runs lint, typecheck, unit tests, the build and the e2e tests on every push and pull request. Pushes to `main` that pass are deployed to GitHub Pages at https://chjuca.github.io/plano/. No secrets are used.

@@ -33,6 +33,13 @@ export type ShapePatch =
   | { points?: Point[]; thickness?: number }
   | { x?: number; y?: number; text?: string; size?: number }
 
+export interface Notice {
+  /** Changes with every message so the auto-dismiss timer restarts. */
+  id: number
+  kind: 'success' | 'error'
+  text: string
+}
+
 /** An inline text edit in progress: creating a label (`id` null) or editing an existing one. */
 export interface TextEdit {
   id: string | null
@@ -54,6 +61,10 @@ export interface PlanState {
   saveState: SaveState
   /** The "Clear plan" confirmation dialog is open. */
   clearConfirmOpen: boolean
+  /** The Export/Import menu is open (editor shortcuts are inert meanwhile). */
+  exportMenuOpen: boolean
+  /** Transient feedback message (import results), shown for a few seconds. */
+  notice: Notice | null
   selectedId: string | null
   tool: Tool
   viewport: Viewport
@@ -109,6 +120,11 @@ export interface PlanState {
   setSaveState: (state: SaveState) => void
   openClearConfirm: () => void
   closeClearConfirm: () => void
+  /** Replaces the plan with an imported one in a single history step and resets transient state. */
+  importPlan: (document: PlanDocument) => void
+  setExportMenuOpen: (open: boolean) => void
+  showNotice: (kind: Notice['kind'], text: string) => void
+  dismissNotice: () => void
 }
 
 export const emptyDocument = (): PlanDocument => ({ version: 1, shapes: [] })
@@ -142,6 +158,8 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   future: [],
   saveState: 'saved',
   clearConfirmOpen: false,
+  exportMenuOpen: false,
+  notice: null,
   selectedId: null,
   tool: 'select',
   viewport: DEFAULT_VIEWPORT,
@@ -284,6 +302,20 @@ export const usePlanStore = create<PlanState>((set, get) => ({
       activeVertex: null,
       textEdit: null,
     }),
+
+  importPlan: (document) =>
+    set((s) => ({
+      ...recorded(s, document),
+      selectedId: null,
+      draft: [],
+      live: null,
+      activeVertex: null,
+      textEdit: null,
+    })),
+
+  setExportMenuOpen: (exportMenuOpen) => set({ exportMenuOpen }),
+  showNotice: (kind, text) => set((s) => ({ notice: { id: (s.notice?.id ?? 0) + 1, kind, text } })),
+  dismissNotice: () => set({ notice: null }),
 
   setSaveState: (saveState) => set({ saveState }),
   openClearConfirm: () => set({ clearConfirmOpen: true }),
