@@ -12,7 +12,7 @@ import {
   snapPoint,
   snapRadius,
 } from '../geometry'
-import { isDoubleClick, type ClickSample } from '../input/clicks'
+import { isDoubleClickOnLastPoint, type ClickSample, type PlacedClick } from '../input/clicks'
 import { useEditorKeys } from '../hooks/useEditorKeys'
 import { useWindowSize } from '../hooks/useWindowSize'
 import type { Point, Tool } from '../model'
@@ -20,10 +20,10 @@ import { usePlanStore } from '../store'
 import { strings } from '../strings'
 import { theme } from '../theme'
 import { isNearWorldPoint, panBy, screenToWorld, snapScreenBox, zoomAt } from '../viewport'
-import { CLOSE_RADIUS_PX, PolygonDraftPreview } from './DraftPreview'
+import { CLOSE_RADIUS_PX, DraftPreview } from './DraftPreview'
 import { Grid } from './Grid'
 import { trackPointer } from './pointer'
-import { CircleHandle, CircleNode, PolygonHandles, PolygonNode } from './ShapeNodes'
+import { CircleHandle, CircleNode, PointsHandles, PointsNode, TextNode } from './ShapeNodes'
 
 const WHEEL_SENSITIVITY = 0.0015
 
@@ -35,7 +35,8 @@ type Gesture =
 function cursorFor(tool: Tool, panMode: boolean, panning: boolean): string {
   if (panning) return 'grabbing'
   if (panMode) return 'grab'
-  return tool === 'rect' || tool === 'polygon' || tool === 'circle' ? 'crosshair' : 'default'
+  if (tool === 'text') return 'text'
+  return tool === 'rect' || tool === 'polygon' || tool === 'circle' || tool === 'wall' ? 'crosshair' : 'default'
 }
 
 export function Canvas() {
@@ -49,7 +50,7 @@ export function Canvas() {
   const [panning, setPanning] = useState(false)
   const draftRef = useRef<Gesture | null>(null)
   const panRef = useRef<Point | null>(null)
-  const lastClickRef = useRef<ClickSample | null>(null)
+  const lastClickRef = useRef<PlacedClick | null>(null)
   const stageRef = useRef<Konva.Stage>(null)
   const transformerRef = useRef<Konva.Transformer>(null)
   const nodes = useRef(new Map<string, Konva.Rect>())
@@ -125,24 +126,43 @@ export function Canvas() {
     }
     if (e.evt.button !== 0) return
     const store = usePlanStore.getState()
+    if (store.textEdit) {
+      // A click elsewhere ends the inline text edit (blur commits a non-empty value) and does nothing else.
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+      return
+    }
     if (tool === 'rect') {
       const start = snapPoint(screenToWorld(store.viewport, pos), SNAP_STEP)
       setDraft({ kind: 'rect', start, current: start })
     } else if (tool === 'circle') {
       const center = snapPoint(screenToWorld(store.viewport, pos), SNAP_STEP)
       setDraft({ kind: 'circle', center, radius: 0 })
-    } else if (tool === 'polygon') {
+    } else if (tool === 'text') {
+      // Keep the browser from moving focus to the canvas after this mousedown: the input opened
+      // below takes focus, and a focus change would blur it at once and cancel the edit.
+      e.evt.preventDefault()
+      const at = snapPoint(screenToWorld(store.viewport, pos), SNAP_STEP)
+      store.beginTextEdit({ id: null, x: at.x, y: at.y, initial: null })
+    } else if (tool === 'polygon' || tool === 'wall') {
       const first = store.draft[0]
       const click: ClickSample = { time: e.evt.timeStamp, x: pos.x, y: pos.y }
-      const double = isDoubleClick(lastClickRef.current, click)
-      lastClickRef.current = double ? null : click
+      const double = isDoubleClickOnLastPoint(lastClickRef.current, click, store.draft)
+      lastClickRef.current = null
       if (double) {
-        // Double-click on the same spot closes (needs 3+ points); it never adds a vertex.
-        store.finishPolygon()
-      } else if (first && store.draft.length >= 3 && isNearWorldPoint(store.viewport, pos, first, CLOSE_RADIUS_PX)) {
-        store.finishPolygon()
+        // Double-click on the same spot finishes (needs enough points); it never adds a vertex.
+        store.finishDraft()
+      } else if (
+        tool === 'polygon' &&
+        first &&
+        store.draft.length >= 3 &&
+        isNearWorldPoint(store.viewport, pos, first, CLOSE_RADIUS_PX)
+      ) {
+        store.finishDraft()
       } else {
         store.addDraftPoint(snapPoint(screenToWorld(store.viewport, pos), SNAP_STEP))
+        const draft = usePlanStore.getState().draft
+        const placed = draft[draft.length - 1]
+        lastClickRef.current = placed ? { click, point: placed, draftLength: draft.length } : null
       }
     } else if (tool === 'select' && e.target === e.target.getStage()) {
       usePlanStore.getState().select(null)
@@ -237,8 +257,19 @@ export function Canvas() {
         <Layer>
           {shapes.map((shape) => {
             const selected = shape.id === selectedId
-            if (shape.type === 'polygon') {
-              return <PolygonNode key={shape.id} shape={shape} selected={selected} interactive={interactive} />
+            if (shape.type === 'polygon' || shape.type === 'wall') {
+              return (
+                <PointsNode
+                  key={shape.id}
+                  shape={shape}
+                  selected={selected}
+                  interactive={interactive}
+                  scale={viewport.scale}
+                />
+              )
+            }
+            if (shape.type === 'text') {
+              return <TextNode key={shape.id} shape={shape} selected={selected} interactive={interactive} />
             }
             if (shape.type === 'circle') {
               return <CircleNode key={shape.id} shape={shape} selected={selected} interactive={interactive} />
@@ -309,13 +340,13 @@ export function Canvas() {
               listening={false}
             />
           )}
-          {interactive && selectedShape?.type === 'polygon' && (
-            <PolygonHandles shape={selectedShape} scale={viewport.scale} />
+          {interactive && (selectedShape?.type === 'polygon' || selectedShape?.type === 'wall') && (
+            <PointsHandles shape={selectedShape} scale={viewport.scale} />
           )}
           {interactive && selectedShape?.type === 'circle' && (
             <CircleHandle shape={selectedShape} scale={viewport.scale} />
           )}
-          <PolygonDraftPreview />
+          <DraftPreview />
           <Transformer
             ref={transformerRef}
             rotateEnabled={false}

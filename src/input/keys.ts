@@ -27,22 +27,34 @@ export function isPanKey(code: string, t: KeyTarget): boolean {
 export type KeyAction =
   | { type: 'setTool'; tool: Tool }
   | { type: 'escape' }
-  | { type: 'closePolygon' }
+  | { type: 'finishDraft' }
   | { type: 'undoPoint' }
   | { type: 'deleteSelected' }
+  | { type: 'removeVertex' }
+  | { type: 'clearVertex' }
   | { type: 'openHelp' }
   | { type: 'none' }
 
 export interface KeyState {
   dialogOpen: boolean
   tool: Tool
-  /** A polygon has points placed. */
+  /** A polygon or wall has points placed. */
   drawing: boolean
   hasSelection: boolean
+  /** A vertex of the selected polygon/wall is active. */
+  activeVertex: boolean
 }
 
 const NONE: KeyAction = { type: 'none' }
-const TOOL_KEYS: Record<string, Tool> = { v: 'select', r: 'rect', p: 'polygon', c: 'circle', h: 'hand' }
+const TOOL_KEYS: Record<string, Tool> = { v: 'select', r: 'rect', p: 'polygon', c: 'circle', w: 'wall', t: 'text', h: 'hand' }
+
+const isPointDrawingTool = (tool: Tool) => tool === 'polygon' || tool === 'wall'
+
+/** Delete removes the active vertex if there is one, else the whole selection. */
+function deleteAction(s: KeyState): KeyAction {
+  if (s.activeVertex) return { type: 'removeVertex' }
+  return s.hasSelection ? { type: 'deleteSelected' } : NONE
+}
 
 /** What a (non-pan, non-typing) key press does right now. Pure. */
 export function resolveKey(key: string, s: KeyState): KeyAction {
@@ -53,14 +65,14 @@ export function resolveKey(key: string, s: KeyState): KeyAction {
     case '?':
       return { type: 'openHelp' }
     case 'Escape':
-      return { type: 'escape' }
+      return s.activeVertex ? { type: 'clearVertex' } : { type: 'escape' }
     case 'Enter':
-      return s.tool === 'polygon' && s.drawing ? { type: 'closePolygon' } : NONE
+      return isPointDrawingTool(s.tool) && s.drawing ? { type: 'finishDraft' } : NONE
     case 'Backspace':
-      if (s.tool === 'polygon') return { type: 'undoPoint' } // never deletes a shape while drawing
-      return s.hasSelection ? { type: 'deleteSelected' } : NONE
+      if (isPointDrawingTool(s.tool)) return { type: 'undoPoint' } // never deletes a shape while drawing
+      return deleteAction(s)
     case 'Delete':
-      return s.tool !== 'polygon' && s.hasSelection ? { type: 'deleteSelected' } : NONE
+      return isPointDrawingTool(s.tool) ? NONE : deleteAction(s)
     default:
       return NONE
   }

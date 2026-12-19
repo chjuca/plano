@@ -43,6 +43,7 @@ export function useEditorKeys(onEscape: () => void): boolean {
         tool: store.tool,
         drawing: store.draft.length > 0,
         hasSelection: store.selectedId !== null,
+        activeVertex: store.activeVertex !== null,
       })
       switch (action.type) {
         case 'setTool':
@@ -53,9 +54,16 @@ export function useEditorKeys(onEscape: () => void): boolean {
           store.cancelDraft()
           store.select(null)
           break
-        case 'closePolygon':
+        case 'finishDraft':
           e.preventDefault()
-          store.finishPolygon()
+          store.finishDraft()
+          break
+        case 'removeVertex':
+          e.preventDefault()
+          store.removeActiveVertex()
+          break
+        case 'clearVertex':
+          store.setActiveVertex(null)
           break
         case 'undoPoint':
           e.preventDefault()

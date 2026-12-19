@@ -1,13 +1,24 @@
 import type Konva from 'konva'
 import type { KonvaEventObject } from 'konva/lib/Node'
-import { Circle, Line } from 'react-konva'
-import { MIN_SHAPE_SIZE, SNAP_STEP, moveVertex, snap, snapRadius, translatePoints } from '../geometry'
-import type { CircleShape, PolygonShape } from '../model'
+import { Circle, Group, Line, Text } from 'react-konva'
+import {
+  MIN_SHAPE_SIZE,
+  SNAP_STEP,
+  edgeMidpoints,
+  moveVertex,
+  snap,
+  snapRadius,
+  translatePoints,
+  withPoints,
+} from '../geometry'
+import type { CircleShape, PointsShape, TextShape } from '../model'
 import { usePlanStore } from '../store'
 import { theme } from '../theme'
 import { trackPointer } from './pointer'
 
 const HANDLE_PX = 5 // handle radius in screen pixels
+const HIT_PX = 10 // minimum screen width of a clickable line
+const TEXT_RESOLUTION = 100 // Konva Text is laid out at 100× and scaled down, to avoid tiny font sizes
 const ORIGIN = { x: 0, y: 0 }
 
 const flat = (points: readonly { x: number; y: number }[]) => points.flatMap((p) => [p.x, p.y])
@@ -27,20 +38,33 @@ interface NodeProps<T> {
   interactive: boolean
 }
 
-export function PolygonNode({ shape, selected, interactive }: NodeProps<PolygonShape>) {
-  const live = usePlanStore((s) => (selected && s.live?.type === 'polygon' ? s.live : null))
+export function PointsNode({
+  shape,
+  selected,
+  interactive,
+  scale,
+}: NodeProps<PointsShape> & { scale: number }) {
+  const live = usePlanStore((s) =>
+    selected && s.live?.type === shape.type && 'points' in s.live ? s.live : null,
+  )
   const points = live ? live.points : shape.points
+  const wall = shape.type === 'wall'
+  const thickness = shape.type === 'wall' ? shape.thickness : 0
+  const color = selected ? theme.accent : wall ? theme.wallStroke : theme.lavender
 
   return (
     <Line
       points={flat(points)}
-      closed
-      fill={selected ? theme.shapeFillSelected : theme.shapeFill}
-      stroke={selected ? theme.accent : theme.lavender}
-      strokeWidth={1.5}
-      strokeScaleEnabled={false}
-      hitStrokeWidth={10}
-      lineJoin="round"
+      closed={!wall}
+      fill={wall ? undefined : selected ? theme.shapeFillSelected : theme.shapeFill}
+      stroke={color}
+      // Walls are drawn with their real thickness (meters, scales with zoom); the click target
+      // is at least HIT_PX screen pixels wide.
+      strokeWidth={wall ? thickness : 1.5}
+      strokeScaleEnabled={wall}
+      hitStrokeWidth={wall ? Math.max(thickness, HIT_PX / scale) : HIT_PX}
+      lineJoin={wall ? 'miter' : 'round'}
+      lineCap="butt"
       draggable={interactive}
       onMouseDown={selectOnMouseDown(shape.id, interactive)}
       onDragMove={(e) => {
@@ -49,13 +73,51 @@ export function PolygonNode({ shape, selected, interactive }: NodeProps<PolygonS
         const dx = snap(e.target.x(), SNAP_STEP)
         const dy = snap(e.target.y(), SNAP_STEP)
         e.target.position(ORIGIN)
-        usePlanStore.getState().setLive({ type: 'polygon', points: translatePoints(shape.points, dx, dy) })
+        usePlanStore.getState().setLive(withPoints(shape, translatePoints(shape.points, dx, dy)))
         trackPointer(e.target.getStage())
       }}
       onDragEnd={(e) => {
         e.target.position(ORIGIN)
         const store = usePlanStore.getState()
-        if (store.live?.type === 'polygon') store.updateShape(shape.id, { points: store.live.points })
+        if (store.live && 'points' in store.live) store.updateShape(shape.id, { points: store.live.points })
+        store.setLive(null)
+      }}
+    />
+  )
+}
+
+export function TextNode({ shape, selected, interactive }: NodeProps<TextShape>) {
+  const editing = usePlanStore((s) => s.textEdit?.id === shape.id)
+  const live = usePlanStore((s) => (selected && s.live?.type === 'text' ? s.live : null))
+
+  return (
+    <Text
+      x={live ? live.x : shape.x}
+      y={live ? live.y : shape.y}
+      text={shape.text}
+      fontSize={shape.size * TEXT_RESOLUTION}
+      fontFamily="system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+      scaleX={1 / TEXT_RESOLUTION}
+      scaleY={1 / TEXT_RESOLUTION}
+      fill={selected ? theme.accent : theme.text}
+      visible={!editing}
+      draggable={interactive}
+      onMouseDown={selectOnMouseDown(shape.id, interactive)}
+      onDblClick={() => {
+        if (interactive) {
+          usePlanStore.getState().beginTextEdit({ id: shape.id, x: shape.x, y: shape.y, initial: shape.text })
+        }
+      }}
+      onDragMove={(e) => {
+        const x = snap(e.target.x(), SNAP_STEP)
+        const y = snap(e.target.y(), SNAP_STEP)
+        e.target.position({ x, y })
+        usePlanStore.getState().setLive({ type: 'text', x, y, text: shape.text, size: shape.size })
+        trackPointer(e.target.getStage())
+      }}
+      onDragEnd={(e) => {
+        const store = usePlanStore.getState()
+        store.updateShape(shape.id, { x: e.target.x(), y: e.target.y() })
         store.setLive(null)
       }}
     />
@@ -97,6 +159,8 @@ function Handle(props: {
   x: number
   y: number
   scale: number
+  active?: boolean
+  onPress?: () => void
   onDragMove: (e: KonvaEventObject<DragEvent>) => void
   onDragEnd: () => void
 }) {
@@ -105,14 +169,16 @@ function Handle(props: {
       x={props.x}
       y={props.y}
       radius={HANDLE_PX / props.scale}
-      fill={theme.surface}
+      fill={props.active ? theme.accent : theme.surface}
       stroke={theme.accent}
       strokeWidth={1.5}
       strokeScaleEnabled={false}
       hitStrokeWidth={12}
       draggable
       onMouseDown={(e) => {
-        if (e.evt.button === 0) e.cancelBubble = true
+        if (e.evt.button !== 0) return
+        e.cancelBubble = true
+        props.onPress?.()
       }}
       onDragMove={props.onDragMove}
       onDragEnd={props.onDragEnd}
@@ -120,28 +186,70 @@ function Handle(props: {
   )
 }
 
-/** Vertex handles of a selected polygon (constant pixel size at any zoom). */
-export function PolygonHandles({ shape, scale }: { shape: PolygonShape; scale: number }) {
-  const live = usePlanStore((s) => (s.live?.type === 'polygon' ? s.live : null))
+/** "+" button at an edge midpoint: click inserts a vertex there. */
+function MidpointHandle({ x, y, scale, onInsert }: { x: number; y: number; scale: number; onInsert: () => void }) {
+  const arm = 3 / scale
+  return (
+    <Group
+      x={x}
+      y={y}
+      onMouseDown={(e) => {
+        if (e.evt.button === 0) e.cancelBubble = true
+      }}
+      onClick={(e) => {
+        if (e.evt.button === 0) onInsert()
+      }}
+    >
+      <Circle
+        radius={HANDLE_PX / scale}
+        fill={theme.surface}
+        stroke={theme.lavender}
+        strokeWidth={1}
+        strokeScaleEnabled={false}
+        hitStrokeWidth={12}
+      />
+      <Line points={[-arm, 0, arm, 0]} stroke={theme.lavender} strokeWidth={1.5} strokeScaleEnabled={false} listening={false} />
+      <Line points={[0, -arm, 0, arm]} stroke={theme.lavender} strokeWidth={1.5} strokeScaleEnabled={false} listening={false} />
+    </Group>
+  )
+}
+
+/** Vertex handles and edge "+" handles of a selected polygon or wall (constant pixel size at any zoom). */
+export function PointsHandles({ shape, scale }: { shape: PointsShape; scale: number }) {
+  const live = usePlanStore((s) => (s.live?.type === shape.type && 'points' in s.live ? s.live : null))
+  const activeVertex = usePlanStore((s) => s.activeVertex)
   const points = live ? live.points : shape.points
+  // Hide the "+" handles while a gesture is in progress.
+  const midpoints = live ? [] : edgeMidpoints(points, shape.type === 'polygon', SNAP_STEP)
 
   return (
     <>
+      {midpoints.map((m) => (
+        <MidpointHandle
+          key={`m${m.edge}`}
+          x={m.at.x}
+          y={m.at.y}
+          scale={scale}
+          onInsert={() => usePlanStore.getState().insertVertex(shape.id, m.edge)}
+        />
+      ))}
       {points.map((p, i) => (
         <Handle
           key={i}
           x={p.x}
           y={p.y}
           scale={scale}
+          active={activeVertex === i}
+          onPress={() => usePlanStore.getState().setActiveVertex(i)}
           onDragMove={(e) => {
             const to = { x: snap(e.target.x(), SNAP_STEP), y: snap(e.target.y(), SNAP_STEP) }
             e.target.position(to)
-            usePlanStore.getState().setLive({ type: 'polygon', points: moveVertex(shape.points, i, to) })
+            usePlanStore.getState().setLive(withPoints(shape, moveVertex(shape.points, i, to)))
             trackPointer(e.target.getStage())
           }}
           onDragEnd={() => {
             const store = usePlanStore.getState()
-            if (store.live?.type === 'polygon') store.updateShape(shape.id, { points: store.live.points })
+            if (store.live && 'points' in store.live) store.updateShape(shape.id, { points: store.live.points })
             store.setLive(null)
           }}
         />

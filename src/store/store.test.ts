@@ -10,6 +10,8 @@ beforeEach(() => {
     tool: 'select',
     live: null,
     draft: [],
+    activeVertex: null,
+    textEdit: null,
     helpOpen: false,
   })
 })
@@ -104,7 +106,7 @@ describe('plan store', () => {
     })
     it('does not close with fewer than three points', () => {
       place(tri.slice(0, 2))
-      expect(usePlanStore.getState().finishPolygon()).toBeNull()
+      expect(usePlanStore.getState().finishDraft()).toBeNull()
       expect(usePlanStore.getState().document.shapes).toHaveLength(0)
       expect(usePlanStore.getState().draft).toHaveLength(2)
     })
@@ -115,7 +117,7 @@ describe('plan store', () => {
       const unsub = usePlanStore.subscribe((s, prev) => {
         if (s.document !== prev.document) documentChanges++
       })
-      const id = usePlanStore.getState().finishPolygon()
+      const id = usePlanStore.getState().finishDraft()
       unsub()
       const state = usePlanStore.getState()
       expect(documentChanges).toBe(1)
@@ -163,5 +165,183 @@ describe('plan store', () => {
     expect(usePlanStore.getState().helpOpen).toBe(true)
     usePlanStore.getState().closeHelp()
     expect(usePlanStore.getState().helpOpen).toBe(false)
+  })
+
+  describe('walls', () => {
+    const a = { x: 0, y: 0 }
+    const b = { x: 4, y: 0 }
+    const c = { x: 4, y: 3 }
+    const place = (pts: { x: number; y: number }[]) => pts.forEach((p) => usePlanStore.getState().addDraftPoint(p))
+
+    it('finishes with 2 distinct points, with the default thickness, in one document change', () => {
+      usePlanStore.getState().setTool('wall')
+      place([a, b])
+      let changes = 0
+      const unsub = usePlanStore.subscribe((s, prev) => {
+        if (s.document !== prev.document) changes++
+      })
+      const id = usePlanStore.getState().finishDraft()
+      unsub()
+      const state = usePlanStore.getState()
+      expect(changes).toBe(1)
+      expect(state.document.shapes).toEqual([{ id, type: 'wall', points: [a, b], thickness: 0.2 }])
+      expect(state.selectedId).toBe(id)
+      expect(state.tool).toBe('select')
+    })
+    it('does not finish with one point', () => {
+      usePlanStore.getState().setTool('wall')
+      place([a])
+      expect(usePlanStore.getState().finishDraft()).toBeNull()
+      expect(usePlanStore.getState().document.shapes).toHaveLength(0)
+    })
+    it('lets the wall come back to its first point but ignores a repeat of the last', () => {
+      usePlanStore.getState().setTool('wall')
+      place([a, b, b, c, a])
+      expect(usePlanStore.getState().draft).toEqual([a, b, c, a])
+    })
+    it('switching tool cancels a wall draft', () => {
+      usePlanStore.getState().setTool('wall')
+      place([a, b])
+      usePlanStore.getState().setTool('select')
+      expect(usePlanStore.getState().draft).toEqual([])
+    })
+  })
+
+  describe('vertex editing', () => {
+    const tri = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }]
+    const setup = (type: 'polygon' | 'wall') => {
+      const id =
+        type === 'polygon'
+          ? usePlanStore.getState().addShape({ type: 'polygon', points: tri })
+          : usePlanStore.getState().addShape({ type: 'wall', points: tri, thickness: 0.2 })
+      usePlanStore.getState().select(id)
+      return id
+    }
+    const points = () => {
+      const sh = usePlanStore.getState().document.shapes[0]
+      return sh && 'points' in sh ? sh.points : []
+    }
+
+    it('inserts a vertex at the edge midpoint with one document change and activates it', () => {
+      const id = setup('polygon')
+      let changes = 0
+      const unsub = usePlanStore.subscribe((s, prev) => {
+        if (s.document !== prev.document) changes++
+      })
+      usePlanStore.getState().insertVertex(id, 0)
+      unsub()
+      expect(changes).toBe(1)
+      expect(points()).toEqual([{ x: 0, y: 0 }, { x: 2, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }])
+      expect(usePlanStore.getState().activeVertex).toBe(1)
+    })
+    it('has no closing edge on a wall', () => {
+      const id = setup('wall')
+      usePlanStore.getState().insertVertex(id, 2)
+      expect(points()).toHaveLength(3)
+      expect(usePlanStore.getState().activeVertex).toBeNull()
+    })
+    it('removes the active vertex and clears it', () => {
+      const id = setup('polygon')
+      usePlanStore.getState().insertVertex(id, 0)
+      expect(usePlanStore.getState().removeActiveVertex()).toBe(true)
+      expect(points()).toEqual(tri)
+      expect(usePlanStore.getState().activeVertex).toBeNull()
+    })
+    it('does nothing at the minimum (polygon 3, wall 2)', () => {
+      setup('polygon')
+      usePlanStore.getState().setActiveVertex(0)
+      expect(usePlanStore.getState().removeActiveVertex()).toBe(false)
+      expect(points()).toHaveLength(3)
+      expect(usePlanStore.getState().activeVertex).toBe(0)
+
+      usePlanStore.setState({ document: emptyDocument() })
+      const w = usePlanStore.getState().addShape({
+        type: 'wall',
+        points: [{ x: 0, y: 0 }, { x: 2, y: 0 }],
+        thickness: 0.2,
+      })
+      usePlanStore.getState().select(w)
+      usePlanStore.getState().setActiveVertex(1)
+      expect(usePlanStore.getState().removeActiveVertex()).toBe(false)
+    })
+    it('allows removing from a wall of 3 points', () => {
+      setup('wall')
+      usePlanStore.getState().setActiveVertex(1)
+      expect(usePlanStore.getState().removeActiveVertex()).toBe(true)
+      expect(points()).toEqual([tri[0], tri[2]])
+    })
+    it('clears the active vertex when the selection or tool changes or the shape is removed', () => {
+      const id = setup('polygon')
+      usePlanStore.getState().setActiveVertex(1)
+      usePlanStore.getState().select(null)
+      expect(usePlanStore.getState().activeVertex).toBeNull()
+
+      usePlanStore.getState().select(id)
+      usePlanStore.getState().setActiveVertex(1)
+      usePlanStore.getState().setTool('rect')
+      expect(usePlanStore.getState().activeVertex).toBeNull()
+
+      usePlanStore.getState().select(id)
+      usePlanStore.getState().setActiveVertex(2)
+      usePlanStore.getState().removeShape(id)
+      expect(usePlanStore.getState().activeVertex).toBeNull()
+    })
+    it('ignores removeActiveVertex without an active vertex', () => {
+      setup('polygon')
+      expect(usePlanStore.getState().removeActiveVertex()).toBe(false)
+    })
+  })
+
+  describe('text editing', () => {
+    it('creates a text on commit: one change, selected, back to Select', () => {
+      usePlanStore.getState().setTool('text')
+      usePlanStore.getState().beginTextEdit({ id: null, x: 2, y: 3, initial: null })
+      let changes = 0
+      const unsub = usePlanStore.subscribe((s, prev) => {
+        if (s.document !== prev.document) changes++
+      })
+      usePlanStore.getState().finishTextEdit('  Bedroom ', 'commit')
+      unsub()
+      const state = usePlanStore.getState()
+      expect(changes).toBe(1)
+      expect(state.document.shapes).toEqual([
+        { id: state.selectedId, type: 'text', x: 2, y: 3, text: 'Bedroom', size: 0.4 },
+      ])
+      expect(state.tool).toBe('select')
+      expect(state.textEdit).toBeNull()
+    })
+    it('creates nothing on Escape or an empty value, and closes the editor', () => {
+      usePlanStore.getState().setTool('text')
+      usePlanStore.getState().beginTextEdit({ id: null, x: 0, y: 0, initial: null })
+      usePlanStore.getState().finishTextEdit('abc', 'escape')
+      expect(usePlanStore.getState().document.shapes).toHaveLength(0)
+      expect(usePlanStore.getState().textEdit).toBeNull()
+      usePlanStore.getState().beginTextEdit({ id: null, x: 0, y: 0, initial: null })
+      usePlanStore.getState().finishTextEdit('   ', 'commit')
+      expect(usePlanStore.getState().document.shapes).toHaveLength(0)
+      expect(usePlanStore.getState().tool).toBe('text')
+    })
+    it('updates an existing text once, and not at all when unchanged or emptied', () => {
+      const id = usePlanStore.getState().addShape({ type: 'text', x: 0, y: 0, text: 'Old', size: 0.4 })
+      const edit = { id, x: 0, y: 0, initial: 'Old' }
+      let changes = 0
+      const unsub = usePlanStore.subscribe((s, prev) => {
+        if (s.document !== prev.document) changes++
+      })
+      usePlanStore.getState().beginTextEdit(edit)
+      usePlanStore.getState().finishTextEdit('Old', 'commit')
+      usePlanStore.getState().beginTextEdit(edit)
+      usePlanStore.getState().finishTextEdit('', 'commit')
+      expect(changes).toBe(0)
+      usePlanStore.getState().beginTextEdit(edit)
+      usePlanStore.getState().finishTextEdit('New', 'commit')
+      unsub()
+      expect(changes).toBe(1)
+      expect(usePlanStore.getState().document.shapes[0]).toMatchObject({ text: 'New' })
+    })
+    it('ignores finishTextEdit without an editor open', () => {
+      usePlanStore.getState().finishTextEdit('x', 'commit')
+      expect(usePlanStore.getState().document.shapes).toHaveLength(0)
+    })
   })
 })

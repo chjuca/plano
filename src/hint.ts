@@ -1,18 +1,28 @@
-import type { Tool } from './model'
+import type { Shape, Tool } from './model'
 import { strings } from './strings'
 
-/** Contextual hint line: a pure function of the active tool and the drawing state. */
-export function hintFor(tool: Tool, drawingPolygon: boolean): string {
+export interface HintContext {
+  /** A polygon or wall has points placed. */
+  drawing: boolean
+  selectedType: Shape['type'] | null
+}
+
+/** Contextual hint line: a pure function of the active tool and the drawing/selection state. */
+export function hintFor(tool: Tool, { drawing, selectedType }: HintContext): string {
   const { hints } = strings
   switch (tool) {
     case 'select':
-      return hints.select
+      return selectedType === 'polygon' || selectedType === 'wall' ? hints.selectPoints : hints.select
     case 'rect':
       return hints.rect
     case 'polygon':
-      return drawingPolygon ? hints.polygonDrawing : hints.polygonStart
+      return drawing ? hints.polygonDrawing : hints.polygonStart
     case 'circle':
       return hints.circle
+    case 'wall':
+      return drawing ? hints.wallDrawing : hints.wallStart
+    case 'text':
+      return hints.text
     case 'hand':
       return hints.hand
   }

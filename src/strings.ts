@@ -9,6 +9,8 @@ export const strings = {
     rect: { label: 'Rectangle', shortcut: 'R' },
     polygon: { label: 'Polygon', shortcut: 'P' },
     circle: { label: 'Circle', shortcut: 'C' },
+    wall: { label: 'Wall', shortcut: 'W' },
+    text: { label: 'Text', shortcut: 'T' },
     hand: { label: 'Hand', shortcut: 'H' },
   },
   zoomIn: 'Zoom in',
@@ -16,6 +18,7 @@ export const strings = {
   resetView: 'Reset view',
   help: 'Help',
   canvasLabel: 'Floor plan canvas',
+  textInputLabel: 'Label text',
   hints: {
     select: 'Click a shape to select it · drag to move · Delete to remove',
     rect: 'Drag to draw a rectangle',
@@ -23,6 +26,11 @@ export const strings = {
     polygonDrawing:
       'Click to add points · click the first point or press Enter to close · Backspace undoes the last point · Esc cancels',
     circle: 'Drag from the centre to set the radius',
+    wallStart: 'Click to place the first point',
+    wallDrawing:
+      'Click to add points · press Enter or double-click to finish · Backspace undoes the last point · Esc cancels',
+    text: 'Click where the label goes, type, then press Enter',
+    selectPoints: 'Drag a point to reshape · click + to add a point · select a point and press Delete to remove it',
     hand: 'Drag to pan',
   },
   status: {
@@ -36,6 +44,8 @@ export const strings = {
     radius: 'Radius',
     diameter: 'Diameter',
     circumference: 'Circumference',
+    segments: 'Segments',
+    text: 'Text',
     noPointer: '—',
   },
   units: { meters: 'm', squareMeters: 'm²' },
@@ -58,6 +68,8 @@ export const strings = {
           'Rectangle (R): press, drag and release.',
           'Polygon (P): click point by point, then click the first point or press Enter to close it.',
           'Circle (C): press at the centre and drag out to set the radius.',
+          'Wall (W): click points, then press Enter or double-click to finish.',
+          'Text (T): click where the label goes, type, then press Enter.',
         ],
       },
       {

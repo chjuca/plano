@@ -16,29 +16,38 @@ function Item({ label, value }: { label: string; value: string }) {
 }
 
 function MeasurementItems({ m }: { m: Measurement }) {
-  const area = <Item label={status.area} value={`${fmt(m.area)} ${units.squareMeters}`} />
+  const area = (value: number) => <Item label={status.area} value={`${fmt(value)} ${units.squareMeters}`} />
   switch (m.kind) {
     case 'rect':
       return (
         <>
           <Item label={status.size} value={`${fmt(m.width)} × ${fmt(m.height)} ${units.meters}`} />
-          {area}
+          {area(m.area)}
         </>
       )
     case 'polygon':
       return (
         <>
-          {area}
+          {area(m.area)}
           <Item label={status.perimeter} value={`${fmt(m.perimeter)} ${units.meters}`} />
           <Item label={status.points} value={String(m.vertices)} />
         </>
       )
+    case 'wall':
+      return (
+        <>
+          <Item label={status.length} value={`${fmt(m.length)} ${units.meters}`} />
+          <Item label={status.segments} value={String(m.segments)} />
+        </>
+      )
+    case 'text':
+      return <Item label={status.text} value={m.text} />
     case 'circle':
       return (
         <>
           <Item label={status.radius} value={`${fmt(m.radius)} ${units.meters}`} />
           <Item label={status.diameter} value={`${fmt(m.diameter)} ${units.meters}`} />
-          {area}
+          {area(m.area)}
           <Item label={status.circumference} value={`${fmt(m.circumference)} ${units.meters}`} />
         </>
       )
@@ -49,6 +58,7 @@ export function StatusBar() {
   const pointer = usePlanStore((s) => s.pointer)
   const viewport = usePlanStore((s) => s.viewport)
   const draft = usePlanStore((s) => s.draft)
+  const tool = usePlanStore((s) => s.tool)
   const live = usePlanStore((s) => s.live)
   const selected = usePlanStore((s) => s.document.shapes.find((sh) => sh.id === s.selectedId))
 
@@ -66,7 +76,7 @@ export function StatusBar() {
         <>
           <Item label={status.points} value={String(draftInfo.vertices)} />
           <Item label={status.length} value={`${fmt(draftInfo.length)} ${units.meters}`} />
-          {draftInfo.area !== null && (
+          {tool === 'polygon' && draftInfo.area !== null && (
             <Item label={status.area} value={`${fmt(draftInfo.area)} ${units.squareMeters}`} />
           )}
         </>

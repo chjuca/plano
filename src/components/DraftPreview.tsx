@@ -1,6 +1,6 @@
 import { Circle, Line } from 'react-konva'
 import { SNAP_STEP, canClosePolygon, snapPoint } from '../geometry'
-import type { Point } from '../model'
+import { DEFAULT_WALL_THICKNESS, type Point } from '../model'
 import { usePlanStore } from '../store'
 import { theme } from '../theme'
 import { isNearWorldPoint, worldToScreen } from '../viewport'
@@ -8,17 +8,22 @@ import { isNearWorldPoint, worldToScreen } from '../viewport'
 export const CLOSE_RADIUS_PX = 10
 const VERTEX_PX = 4
 
-/** Polygon in progress: placed vertices, edges so far and the rubber-band edge to the pointer. */
-export function PolygonDraftPreview() {
+/**
+ * Polygon or wall in progress: placed points, edges so far and the rubber-band edge to the
+ * pointer. A wall preview is drawn with its real thickness.
+ */
+export function DraftPreview() {
   const draft = usePlanStore((s) => s.draft)
+  const tool = usePlanStore((s) => s.tool)
   const pointer = usePlanStore((s) => s.pointer)
   const viewport = usePlanStore((s) => s.viewport)
   const first = draft[0]
-  const last = draft[draft.length - 1]
-  if (!first || !last) return null
+  if (!first || (tool !== 'polygon' && tool !== 'wall')) return null
 
+  const wall = tool === 'wall'
   const snapped = pointer ? snapPoint(pointer, SNAP_STEP) : null
   const nearFirst =
+    !wall &&
     pointer !== null &&
     canClosePolygon(draft) &&
     isNearWorldPoint(viewport, worldToScreen(viewport, pointer), first, CLOSE_RADIUS_PX)
@@ -28,10 +33,10 @@ export function PolygonDraftPreview() {
     <>
       <Line
         points={path.flatMap((p) => [p.x, p.y])}
-        stroke={theme.accent}
-        strokeWidth={1.5}
-        strokeScaleEnabled={false}
-        lineJoin="round"
+        stroke={wall ? theme.wallPreview : theme.accent}
+        strokeWidth={wall ? DEFAULT_WALL_THICKNESS : 1.5}
+        strokeScaleEnabled={wall}
+        lineJoin={wall ? 'miter' : 'round'}
         listening={false}
       />
       {draft.map((p, i) => {

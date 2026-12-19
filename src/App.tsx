@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { Canvas } from './components/Canvas'
 import { Hint } from './components/Hint'
 import { StatusBar } from './components/StatusBar'
+import { TextEditor } from './components/TextEditor'
 import { Toolbar } from './components/Toolbar'
 import { Tutorial } from './components/Tutorial'
 import { ZoomControls } from './components/ZoomControls'
@@ -20,6 +21,7 @@ export function App() {
       <ZoomControls />
       <Hint />
       <StatusBar />
+      <TextEditor />
       <Tutorial />
     </div>
   )

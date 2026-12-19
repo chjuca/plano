@@ -1,4 +1,5 @@
-import type { Point, Rect, ShapeGeometry } from '../model'
+import { MAX_TEXT_LENGTH, MIN_POINTS } from '../model'
+import type { Point, PointsGeometry, PointsShape, Rect, ShapeGeometry } from '../model'
 
 /** Editing grid step (m) that drawing, moving and resizing snap to. */
 export const SNAP_STEP = 0.5
@@ -167,17 +168,102 @@ export function moveVertex(points: readonly Point[], index: number, to: Point): 
  * Append a vertex to a polygon draft. Ignored when it repeats the last vertex or the first
  * one (clicking the first vertex closes the polygon instead).
  */
-export function appendDraftPoint(points: readonly Point[], p: Point): Point[] {
+export function appendDraftPoint(points: readonly Point[], p: Point, allowReturnToFirst = false): Point[] {
   const first = points[0]
   const last = points[points.length - 1]
-  if ((last && pointsEqual(last, p)) || (first && pointsEqual(first, p))) return [...points]
+  if ((last && pointsEqual(last, p)) || (!allowReturnToFirst && first && pointsEqual(first, p))) {
+    return [...points]
+  }
   return [...points, p]
+}
+
+function distinctCount(points: readonly Point[]): number {
+  return new Set(points.map((p) => `${p.x},${p.y}`)).size
 }
 
 /** A polygon needs at least three distinct vertices. */
 export function canClosePolygon(points: readonly Point[]): boolean {
-  return new Set(points.map((p) => `${p.x},${p.y}`)).size >= 3
+  return distinctCount(points) >= MIN_POINTS.polygon
 }
+
+/** A draft can be finished with enough distinct points (3 for a polygon, 2 for a wall). */
+export function canFinishDraft(kind: 'polygon' | 'wall', points: readonly Point[]): boolean {
+  return distinctCount(points) >= MIN_POINTS[kind]
+}
+
+/** The same shape with new points (keeps the wall thickness). */
+export function withPoints(shape: PointsShape | PointsGeometry, points: Point[]): PointsGeometry {
+  return shape.type === 'wall'
+    ? { type: 'wall', points, thickness: shape.thickness }
+    : { type: 'polygon', points }
+}
+
+export interface EdgeMidpoint {
+  /** Edge from points[edge] to points[(edge + 1) % n]. */
+  edge: number
+  /** Snapped midpoint. */
+  at: Point
+}
+
+/**
+ * Snapped midpoints at which a vertex can be inserted. Edges whose snapped midpoint would
+ * land on one of their own endpoints (e.g. a 0.5 m edge) get none.
+ */
+export function edgeMidpoints(points: readonly Point[], closed: boolean, step: number): EdgeMidpoint[] {
+  const edges = closed ? points.length : points.length - 1
+  const result: EdgeMidpoint[] = []
+  for (let edge = 0; edge < edges; edge++) {
+    const a = points[edge]
+    const b = points[(edge + 1) % points.length]
+    if (!a || !b) continue
+    const at = snapPoint({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, step)
+    if (!pointsEqual(at, a) && !pointsEqual(at, b)) result.push({ edge, at })
+  }
+  return result
+}
+
+/** Insert a vertex at the snapped midpoint of `edge`; null when that edge has no midpoint handle. */
+export function insertVertexAtEdge(
+  points: readonly Point[],
+  edge: number,
+  closed: boolean,
+  step: number,
+): { points: Point[]; index: number } | null {
+  const mid = edgeMidpoints(points, closed, step).find((m) => m.edge === edge)
+  if (!mid) return null
+  const index = edge + 1
+  return { points: [...points.slice(0, index), mid.at, ...points.slice(index)], index }
+}
+
+/** Remove one vertex; null when the index is invalid or the shape would drop below `minPoints`. */
+export function removeVertexAt(points: readonly Point[], index: number, minPoints: number): Point[] | null {
+  if (index < 0 || index >= points.length || points.length <= minPoints) return null
+  return points.filter((_, i) => i !== index)
+}
+
+// ---------------------------------------------------------------------------
+// Text
+// ---------------------------------------------------------------------------
+
+export type TextEditOutcome =
+  | { type: 'commit'; text: string }
+  /** Nothing is created or changed. */
+  | { type: 'cancel' }
+
+/**
+ * Decide what finishing an inline text edit does. `existing` is the current text when editing
+ * an existing label, or null when creating one. Enter and blur behave the same; Escape cancels.
+ * An empty value cancels a new label and keeps the old text of an existing one; an unchanged
+ * value changes nothing.
+ */
+export function resolveTextEdit(raw: string, trigger: 'commit' | 'escape', existing: string | null): TextEditOutcome {
+  if (trigger === 'escape') return { type: 'cancel' }
+  const text = raw.trim().slice(0, MAX_TEXT_LENGTH).trim()
+  if (text === '') return { type: 'cancel' }
+  if (existing !== null && text === existing) return { type: 'cancel' }
+  return { type: 'commit', text }
+}
+
 
 // ---------------------------------------------------------------------------
 // Circles
@@ -204,6 +290,8 @@ export type Measurement =
   | { kind: 'rect'; width: number; height: number; area: number }
   | { kind: 'polygon'; area: number; perimeter: number; vertices: number }
   | { kind: 'circle'; radius: number; diameter: number; area: number; circumference: number }
+  | { kind: 'wall'; length: number; segments: number }
+  | { kind: 'text'; text: string }
 
 /** What the status bar shows for a shape (or an in-progress gesture). */
 export function measure(g: ShapeGeometry): Measurement {
@@ -225,6 +313,10 @@ export function measure(g: ShapeGeometry): Measurement {
         area: circleArea(g.radius),
         circumference: circleCircumference(g.radius),
       }
+    case 'wall':
+      return { kind: 'wall', length: polylineLength(g.points), segments: Math.max(0, g.points.length - 1) }
+    case 'text':
+      return { kind: 'text', text: g.text }
   }
 }
 

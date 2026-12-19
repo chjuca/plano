@@ -45,11 +45,14 @@ const state = (over: Partial<KeyState> = {}): KeyState => ({
   tool: 'select',
   drawing: false,
   hasSelection: false,
+  activeVertex: false,
   ...over,
 })
 
 describe('resolveKey', () => {
-  it('switches tools with V R P C H (any case)', () => {
+  it('switches tools with V R P C W T H (any case)', () => {
+    expect(resolveKey('w', state())).toEqual({ type: 'setTool', tool: 'wall' })
+    expect(resolveKey('T', state())).toEqual({ type: 'setTool', tool: 'text' })
     expect(resolveKey('v', state())).toEqual({ type: 'setTool', tool: 'select' })
     expect(resolveKey('R', state())).toEqual({ type: 'setTool', tool: 'rect' })
     expect(resolveKey('p', state())).toEqual({ type: 'setTool', tool: 'polygon' })
@@ -70,7 +73,7 @@ describe('resolveKey', () => {
     expect(resolveKey('Escape', state({ tool: 'polygon', drawing: true }))).toEqual({ type: 'escape' })
   })
   it('Enter closes only a polygon being drawn', () => {
-    expect(resolveKey('Enter', state({ tool: 'polygon', drawing: true }))).toEqual({ type: 'closePolygon' })
+    expect(resolveKey('Enter', state({ tool: 'polygon', drawing: true }))).toEqual({ type: 'finishDraft' })
     expect(resolveKey('Enter', state({ tool: 'polygon', drawing: false }))).toEqual({ type: 'none' })
     expect(resolveKey('Enter', state({ tool: 'select', drawing: true }))).toEqual({ type: 'none' })
   })
@@ -85,6 +88,24 @@ describe('resolveKey', () => {
     expect(resolveKey('Backspace', state({ hasSelection: true }))).toEqual({ type: 'deleteSelected' })
     expect(resolveKey('Delete', state())).toEqual({ type: 'none' })
     expect(resolveKey('Delete', state({ tool: 'polygon', hasSelection: true }))).toEqual({ type: 'none' })
+  })
+  it('finishes and undoes a wall draft like a polygon', () => {
+    expect(resolveKey('Enter', state({ tool: 'wall', drawing: true }))).toEqual({ type: 'finishDraft' })
+    expect(resolveKey('Enter', state({ tool: 'wall' }))).toEqual({ type: 'none' })
+    expect(resolveKey('Backspace', state({ tool: 'wall', hasSelection: true }))).toEqual({ type: 'undoPoint' })
+    expect(resolveKey('Delete', state({ tool: 'wall', hasSelection: true }))).toEqual({ type: 'none' })
+  })
+  it('Delete/Backspace remove just the active vertex when there is one', () => {
+    const s = state({ hasSelection: true, activeVertex: true })
+    expect(resolveKey('Delete', s)).toEqual({ type: 'removeVertex' })
+    expect(resolveKey('Backspace', s)).toEqual({ type: 'removeVertex' })
+  })
+  it('Delete without an active vertex removes the whole shape', () => {
+    expect(resolveKey('Delete', state({ hasSelection: true }))).toEqual({ type: 'deleteSelected' })
+  })
+  it('Escape clears the active vertex first, then the selection', () => {
+    expect(resolveKey('Escape', state({ hasSelection: true, activeVertex: true }))).toEqual({ type: 'clearVertex' })
+    expect(resolveKey('Escape', state({ hasSelection: true }))).toEqual({ type: 'escape' })
   })
   it('ignores unrelated keys', () => {
     expect(resolveKey('x', state())).toEqual({ type: 'none' })
