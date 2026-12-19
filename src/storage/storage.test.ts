@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { ONBOARDING_KEY, hasSeenOnboarding, markOnboardingDone, type KeyValueStorage } from './index'
+import {
+  DOCUMENT_KEY,
+  ONBOARDING_KEY,
+  hasSeenOnboarding,
+  loadDocument,
+  markOnboardingDone,
+  saveDocument,
+  type KeyValueStorage,
+} from './index'
 
 function fakeStorage(initial: Record<string, string> = {}): KeyValueStorage & { data: Record<string, string> } {
   const data = { ...initial }
@@ -42,5 +50,34 @@ describe('onboarding storage', () => {
   it('works without any storage', () => {
     expect(hasSeenOnboarding(null)).toBe(false)
     expect(() => markOnboardingDone(null)).not.toThrow()
+  })
+})
+
+const plan = { version: 1 as const, shapes: [{ id: 'a', type: 'circle' as const, cx: 1, cy: 1, radius: 2 }] }
+
+describe('document storage', () => {
+  it('round-trips a plan under plano:document:v1', () => {
+    const s = fakeStorage()
+    expect(saveDocument(s, plan)).toBe(true)
+    expect(DOCUMENT_KEY).toBe('plano:document:v1')
+    expect(JSON.parse(s.data[DOCUMENT_KEY] ?? '')).toEqual(plan)
+    expect(loadDocument(s)).toEqual(plan)
+  })
+  it('loads an empty plan when nothing is saved', () => {
+    expect(loadDocument(fakeStorage())).toEqual({ version: 1, shapes: [] })
+  })
+  it('loads an empty plan from corrupt JSON or an invalid document without throwing', () => {
+    expect(loadDocument(fakeStorage({ [DOCUMENT_KEY]: '{not json' }))).toEqual({ version: 1, shapes: [] })
+    expect(loadDocument(fakeStorage({ [DOCUMENT_KEY]: '{"version":9,"shapes":[]}' }))).toEqual({ version: 1, shapes: [] })
+  })
+  it('keeps the valid shapes of a partly invalid save', () => {
+    const raw = JSON.stringify({ version: 1, shapes: [plan.shapes[0], { id: 'bad', type: 'rect' }] })
+    expect(loadDocument(fakeStorage({ [DOCUMENT_KEY]: raw }))).toEqual(plan)
+  })
+  it('never throws when storage throws or is missing', () => {
+    expect(loadDocument(throwing)).toEqual({ version: 1, shapes: [] })
+    expect(saveDocument(throwing, plan)).toBe(false)
+    expect(loadDocument(null)).toEqual({ version: 1, shapes: [] })
+    expect(saveDocument(null, plan)).toBe(false)
   })
 })

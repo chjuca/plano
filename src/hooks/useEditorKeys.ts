@@ -4,6 +4,8 @@ import {
   isPanKey,
   isTypingTarget,
   resolveKey,
+  resolveModifiedKey,
+  type KeyState,
   type KeyTarget,
 } from '../input/keys'
 import { usePlanStore } from '../store'
@@ -26,7 +28,8 @@ export function useEditorKeys(onEscape: () => void): boolean {
     const onKeyDown = (e: KeyboardEvent) => {
       const target = keyTarget(e.target)
       const store = usePlanStore.getState()
-      if (isTypingTarget(target) || store.helpOpen) return
+      const dialogOpen = store.helpOpen || store.clearConfirmOpen
+      if (isTypingTarget(target) || dialogOpen) return
 
       if (e.code === 'Space') {
         if (isPanKey(e.code, target)) {
@@ -35,16 +38,21 @@ export function useEditorKeys(onEscape: () => void): boolean {
         }
         return // on a focused button Space is left to the browser
       }
-      if (e.ctrlKey || e.metaKey || e.altKey) return
-      if (e.key === 'Enter' && isActivatableTarget(target)) return
-
-      const action = resolveKey(e.key, {
-        dialogOpen: store.helpOpen,
+      const keyState: KeyState = {
+        dialogOpen,
         tool: store.tool,
         drawing: store.draft.length > 0,
         hasSelection: store.selectedId !== null,
         activeVertex: store.activeVertex !== null,
-      })
+      }
+      let action
+      if (e.ctrlKey || e.metaKey) {
+        action = resolveModifiedKey(e.key, { mod: true, shift: e.shiftKey, alt: e.altKey }, keyState)
+      } else {
+        if (e.altKey) return
+        if (e.key === 'Enter' && isActivatableTarget(target)) return
+        action = resolveKey(e.key, keyState)
+      }
       switch (action.type) {
         case 'setTool':
           store.setTool(action.tool)
@@ -74,6 +82,14 @@ export function useEditorKeys(onEscape: () => void): boolean {
             e.preventDefault()
             store.removeShape(store.selectedId)
           }
+          break
+        case 'undo':
+          e.preventDefault()
+          store.undo()
+          break
+        case 'redo':
+          e.preventDefault()
+          store.redo()
           break
         case 'openHelp':
           store.openHelp()

@@ -33,6 +33,8 @@ export type KeyAction =
   | { type: 'removeVertex' }
   | { type: 'clearVertex' }
   | { type: 'openHelp' }
+  | { type: 'undo' }
+  | { type: 'redo' }
   | { type: 'none' }
 
 export interface KeyState {
@@ -83,4 +85,24 @@ export function nextTabIndex(current: number, count: number, backwards: boolean)
   if (count <= 0) return -1
   if (current < 0) return backwards ? count - 1 : 0
   return (current + (backwards ? -1 : 1) + count) % count
+}
+
+export interface Modifiers {
+  /** Ctrl or Cmd. */
+  mod: boolean
+  shift: boolean
+  alt: boolean
+}
+
+/**
+ * Ctrl/Cmd shortcuts: Z undo, Shift+Z or Y redo. While a polygon or wall is being drawn, Z removes
+ * the last placed point (like Backspace) and redo is disabled, so the document is never touched.
+ */
+export function resolveModifiedKey(key: string, m: Modifiers, s: KeyState): KeyAction {
+  if (s.dialogOpen || !m.mod || m.alt) return NONE
+  const k = key.toLowerCase()
+  const drawing = isPointDrawingTool(s.tool) && s.drawing
+  if (k === 'z' && !m.shift) return drawing ? { type: 'undoPoint' } : { type: 'undo' }
+  if ((k === 'z' && m.shift) || (k === 'y' && !m.shift)) return drawing ? NONE : { type: 'redo' }
+  return NONE
 }

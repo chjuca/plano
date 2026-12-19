@@ -1,4 +1,5 @@
 import { measure, measureDraft, type Measurement } from '../geometry'
+import { saveLabel } from '../storage/status'
 import { strings } from '../strings'
 import { usePlanStore } from '../store'
 import { zoomPercent } from '../viewport'
@@ -59,6 +60,7 @@ export function StatusBar() {
   const viewport = usePlanStore((s) => s.viewport)
   const draft = usePlanStore((s) => s.draft)
   const tool = usePlanStore((s) => s.tool)
+  const saveState = usePlanStore((s) => s.saveState)
   const live = usePlanStore((s) => s.live)
   const selected = usePlanStore((s) => s.document.shapes.find((sh) => sh.id === s.selectedId))
 
@@ -83,6 +85,13 @@ export function StatusBar() {
       ) : (
         geometry && <MeasurementItems m={measure(geometry)} />
       )}
+      <span
+        className={saveState === 'failed' ? 'save-status save-status-failed' : 'save-status'}
+        aria-live="polite"
+        title={saveLabel(saveState).title}
+      >
+        {saveLabel(saveState).text}
+      </span>
     </div>
   )
 }

@@ -27,7 +27,7 @@ export function ZoomControls() {
           <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
         </svg>
       </button>
-      <button type="button" className="icon-button" aria-label={strings.help} title={`${strings.help} (?)`} onClick={openHelp}>
+      <button type="button" className="icon-button" aria-label={strings.help} title={`${strings.help} (${strings.shortcuts.help})`} onClick={openHelp}>
         ?
       </button>
     </div>

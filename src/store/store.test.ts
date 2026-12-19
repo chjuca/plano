@@ -6,6 +6,10 @@ const rect = { type: 'rect', x: 1, y: 2, width: 3, height: 4 } as const
 beforeEach(() => {
   usePlanStore.setState({
     document: emptyDocument(),
+    past: [],
+    future: [],
+    clearConfirmOpen: false,
+    saveState: 'saved',
     selectedId: null,
     tool: 'select',
     live: null,
@@ -342,6 +346,191 @@ describe('plan store', () => {
     it('ignores finishTextEdit without an editor open', () => {
       usePlanStore.getState().finishTextEdit('x', 'commit')
       expect(usePlanStore.getState().document.shapes).toHaveLength(0)
+    })
+  })
+
+  describe('undo / redo', () => {
+    const st = () => usePlanStore.getState()
+    const shapes = () => st().document.shapes
+
+    it('starts with nothing to undo or redo and ignores the calls', () => {
+      const before = st().document
+      st().undo()
+      st().redo()
+      expect(st().document).toBe(before)
+    })
+    it('undoes and redoes an add', () => {
+      const id = st().addShape(rect)
+      st().undo()
+      expect(shapes()).toEqual([])
+      st().redo()
+      expect(shapes().map((s) => s.id)).toEqual([id])
+    })
+    it('undoes each kind of change as one step: update, remove, insert and remove vertex, text', () => {
+      const poly = st().addShape({ type: 'polygon', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }] })
+      const afterAdd = st().document
+      st().updateShape(poly, { points: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }] })
+      st().undo()
+      expect(st().document).toBe(afterAdd)
+
+      st().select(poly)
+      st().insertVertex(poly, 0)
+      expect(st().past).toHaveLength(2)
+      st().removeActiveVertex()
+      expect(st().past).toHaveLength(3)
+      st().undo()
+      st().undo()
+      expect(st().document).toBe(afterAdd)
+
+      st().removeShape(poly)
+      expect(shapes()).toEqual([])
+      st().undo()
+      expect(st().document).toBe(afterAdd)
+
+      st().beginTextEdit({ id: null, x: 0, y: 0, initial: null })
+      st().finishTextEdit('Hall', 'commit')
+      expect(shapes()).toHaveLength(2)
+      st().undo()
+      expect(st().document).toBe(afterAdd)
+    })
+    it('one gesture is one step: a drag commit is a single undo', () => {
+      const id = st().addShape(rect)
+      const before = st().document
+      st().setLive({ type: 'rect', x: 5, y: 5, width: 3, height: 4 })
+      st().setLive({ type: 'rect', x: 6, y: 5, width: 3, height: 4 })
+      expect(st().past).toHaveLength(1) // live changes never touch the history
+      st().updateShape(id, { x: 6, y: 5 })
+      st().setLive(null)
+      st().undo()
+      expect(st().document).toBe(before)
+    })
+    it('a new change after an undo clears the redo stack', () => {
+      st().addShape(rect)
+      st().undo()
+      expect(st().future).toHaveLength(1)
+      st().addShape(rect)
+      expect(st().future).toHaveLength(0)
+    })
+    it('clears the selection, active vertex and live state when the selected shape disappears', () => {
+      const id = st().addShape({ type: 'polygon', points: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }] })
+      st().select(id)
+      st().setActiveVertex(1)
+      st().setLive({ type: 'rect', x: 0, y: 0, width: 1, height: 1 })
+      st().undo()
+      expect(st().selectedId).toBeNull()
+      expect(st().activeVertex).toBeNull()
+      expect(st().live).toBeNull()
+    })
+    it('keeps the selection when the selected shape still exists', () => {
+      const id = st().addShape(rect)
+      st().updateShape(id, { x: 9 })
+      st().select(id)
+      st().undo()
+      expect(st().selectedId).toBe(id)
+      st().redo()
+      expect(st().selectedId).toBe(id)
+    })
+    it('an unchanged move is not a step and leaves the document reference alone', () => {
+      const id = st().addShape(rect)
+      const before = st().document
+      const steps = st().past.length
+      st().updateShape(id, { x: rect.x, y: rect.y })
+      expect(st().document).toBe(before)
+      expect(st().past).toHaveLength(steps)
+      expect(st().future).toHaveLength(0)
+    })
+    it('an unchanged vertex drag is not a step', () => {
+      const pts = [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 4 }]
+      const id = st().addShape({ type: 'polygon', points: pts })
+      const before = st().document
+      st().updateShape(id, { points: pts.map((p) => ({ ...p })) })
+      expect(st().document).toBe(before)
+      expect(st().past).toHaveLength(1)
+    })
+    it('an unchanged gesture keeps the redo stack', () => {
+      const id = st().addShape(rect)
+      st().addShape(rect)
+      st().undo()
+      st().updateShape(id, { x: rect.x })
+      expect(st().future).toHaveLength(1)
+    })
+    it('a real change is still recorded', () => {
+      const id = st().addShape(rect)
+      const steps = st().past.length
+      st().updateShape(id, { x: rect.x + 0.5 })
+      expect(st().past).toHaveLength(steps + 1)
+    })
+    it('removing a shape that does not exist is not a step', () => {
+      st().addShape(rect)
+      const steps = st().past.length
+      st().removeShape('nope')
+      expect(st().past).toHaveLength(steps)
+    })
+    it('keeps at most 100 steps', () => {
+      for (let i = 0; i < 110; i++) st().addShape(rect)
+      expect(st().past).toHaveLength(100)
+    })
+  })
+
+  describe('clear plan', () => {
+    const st = () => usePlanStore.getState()
+    it('replaces the document with an empty one in one step and resets transient state', () => {
+      st().addShape(rect)
+      const id = st().addShape(rect)
+      st().select(id)
+      st().setActiveVertex(0)
+      st().setLive({ type: 'rect', x: 0, y: 0, width: 1, height: 1 })
+      const stepsBefore = st().past.length
+      st().clearPlan()
+      expect(st().document.shapes).toEqual([])
+      expect(st().past).toHaveLength(stepsBefore + 1)
+      expect(st().selectedId).toBeNull()
+      expect(st().activeVertex).toBeNull()
+      expect(st().live).toBeNull()
+      expect(st().draft).toEqual([])
+    })
+    it('is undoable: Undo brings every shape back', () => {
+      st().addShape(rect)
+      st().addShape({ type: 'circle', cx: 0, cy: 0, radius: 1 })
+      const full = st().document
+      st().clearPlan()
+      st().undo()
+      expect(st().document).toBe(full)
+    })
+    it('does nothing on an empty plan', () => {
+      const before = st().document
+      st().clearPlan()
+      expect(st().document).toBe(before)
+      expect(st().past).toHaveLength(0)
+    })
+    it('opens and closes the confirmation', () => {
+      st().openClearConfirm()
+      expect(st().clearConfirmOpen).toBe(true)
+      st().closeClearConfirm()
+      expect(st().clearConfirmOpen).toBe(false)
+    })
+  })
+
+  describe('loading and save state', () => {
+    const st = () => usePlanStore.getState()
+    it('loading installs the document with empty history and no selection', () => {
+      st().addShape(rect)
+      st().undo()
+      const loaded = { version: 1 as const, shapes: [{ id: 'z', type: 'circle' as const, cx: 0, cy: 0, radius: 1 }] }
+      st().loadDocument(loaded)
+      expect(st().document).toBe(loaded)
+      expect(st().past).toEqual([])
+      expect(st().future).toEqual([])
+      expect(st().selectedId).toBeNull()
+    })
+    it('a plain setState reset bypasses the history', () => {
+      st().addShape(rect)
+      usePlanStore.setState({ document: emptyDocument() })
+      expect(st().past).toHaveLength(1) // stale step from before the reset is kept
+    })
+    it('tracks the save state', () => {
+      st().setSaveState('failed')
+      expect(st().saveState).toBe('failed')
     })
   })
 })

@@ -1,6 +1,8 @@
 import { useEffect } from 'react'
+import { ClearDialog } from './components/ClearDialog'
 import { Canvas } from './components/Canvas'
 import { Hint } from './components/Hint'
+import { PlanControls } from './components/PlanControls'
 import { StatusBar } from './components/StatusBar'
 import { TextEditor } from './components/TextEditor'
 import { Toolbar } from './components/Toolbar'
@@ -18,11 +20,13 @@ export function App() {
     <div className="app">
       <Canvas />
       <Toolbar />
+      <PlanControls />
       <ZoomControls />
       <Hint />
       <StatusBar />
       <TextEditor />
       <Tutorial />
+      <ClearDialog />
     </div>
   )
 }

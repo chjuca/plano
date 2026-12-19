@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isActivatableTarget, isPanKey, isTypingTarget, nextTabIndex, resolveKey, type KeyState } from './keys'
+import { isActivatableTarget, isPanKey, isTypingTarget, nextTabIndex, resolveKey, resolveModifiedKey, type KeyState } from './keys'
 
 const el = (tagName: string, isContentEditable = false) => ({ tagName, isContentEditable })
 
@@ -125,5 +125,33 @@ describe('nextTabIndex', () => {
   })
   it('handles an empty trap', () => {
     expect(nextTabIndex(-1, 0, false)).toBe(-1)
+  })
+})
+
+describe('resolveModifiedKey', () => {
+  const ctrl = { mod: true, shift: false, alt: false }
+  it('Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z and Ctrl/Cmd+Y redo', () => {
+    expect(resolveModifiedKey('z', ctrl, state())).toEqual({ type: 'undo' })
+    expect(resolveModifiedKey('Z', { ...ctrl, shift: true }, state())).toEqual({ type: 'redo' })
+    expect(resolveModifiedKey('y', ctrl, state())).toEqual({ type: 'redo' })
+  })
+  it('needs the modifier and ignores Alt and Shift+Y', () => {
+    expect(resolveModifiedKey('z', { mod: false, shift: false, alt: false }, state())).toEqual({ type: 'none' })
+    expect(resolveModifiedKey('z', { ...ctrl, alt: true }, state())).toEqual({ type: 'none' })
+    expect(resolveModifiedKey('y', { ...ctrl, shift: true }, state())).toEqual({ type: 'none' })
+    expect(resolveModifiedKey('c', ctrl, state())).toEqual({ type: 'none' })
+  })
+  it('removes the last point instead of undoing while a polygon or wall is being drawn', () => {
+    expect(resolveModifiedKey('z', ctrl, state({ tool: 'polygon', drawing: true }))).toEqual({ type: 'undoPoint' })
+    expect(resolveModifiedKey('z', ctrl, state({ tool: 'wall', drawing: true }))).toEqual({ type: 'undoPoint' })
+  })
+  it('does not redo while drawing', () => {
+    expect(resolveModifiedKey('y', ctrl, state({ tool: 'wall', drawing: true }))).toEqual({ type: 'none' })
+  })
+  it('undoes the document with a point tool active but nothing placed', () => {
+    expect(resolveModifiedKey('z', ctrl, state({ tool: 'polygon', drawing: false }))).toEqual({ type: 'undo' })
+  })
+  it('does nothing while a dialog is open', () => {
+    expect(resolveModifiedKey('z', ctrl, state({ dialogOpen: true }))).toEqual({ type: 'none' })
   })
 })
