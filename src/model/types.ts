@@ -1,6 +1,15 @@
-/** All lengths are in meters. */
-export interface RectShape {
+/**
+ * What every element of a plan shares. Shapes extend it; the plan stays plain JSON data (no
+ * classes, no methods), so it serialises, compares and snapshots for undo as is. Per-type
+ * behaviour lives in the registry in `src/shapes`.
+ */
+export interface PlanElement {
   id: string
+  type: string
+}
+
+/** All lengths are in meters. */
+export interface RectShape extends PlanElement {
   type: 'rect'
   /** Top-left corner. */
   x: number
@@ -15,14 +24,12 @@ export interface Point {
 }
 
 /** Closed polygon, vertices in absolute meters (at least 3). */
-export interface PolygonShape {
-  id: string
+export interface PolygonShape extends PlanElement {
   type: 'polygon'
   points: Point[]
 }
 
-export interface CircleShape {
-  id: string
+export interface CircleShape extends PlanElement {
   type: 'circle'
   cx: number
   cy: number
@@ -30,16 +37,14 @@ export interface CircleShape {
 }
 
 /** Open polyline (at least 2 points), drawn with a real thickness in meters. */
-export interface WallShape {
-  id: string
+export interface WallShape extends PlanElement {
   type: 'wall'
   points: Point[]
   thickness: number
 }
 
 /** Label anchored at its top-left corner; `size` is the letter height in meters. */
-export interface TextShape {
-  id: string
+export interface TextShape extends PlanElement {
   type: 'text'
   x: number
   y: number
@@ -58,7 +63,10 @@ export interface PlanDocument {
   shapes: Shape[]
 }
 
-export type Tool = 'select' | 'rect' | 'polygon' | 'circle' | 'wall' | 'text' | 'hand'
+export type ShapeType = Shape['type']
+
+/** Every shape type has a tool of the same name, plus Select and Hand. */
+export type Tool = 'select' | 'hand' | ShapeType
 
 export interface Rect {
   x: number

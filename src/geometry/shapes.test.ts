@@ -7,10 +7,8 @@ import {
   insertVertexAtEdge,
   removeVertexAt,
   resolveTextEdit,
-  withPoints,
   circleArea,
   circleCircumference,
-  measure,
   measureDraft,
   moveVertex,
   polygonArea,
@@ -19,6 +17,7 @@ import {
   snapRadius,
   translatePoints,
 } from './index'
+import { measure, withPoints } from '../shapes'
 
 const square = [
   { x: 0, y: 0 },

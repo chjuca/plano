@@ -1,6 +1,6 @@
 import type Konva from 'konva'
 import type { KonvaEventObject } from 'konva/lib/Node'
-import { Circle, Group, Line, Text } from 'react-konva'
+import { Circle, Group, Line, Rect, Text } from 'react-konva'
 import {
   MIN_SHAPE_SIZE,
   SNAP_STEP,
@@ -9,12 +9,13 @@ import {
   snap,
   snapRadius,
   translatePoints,
-  withPoints,
 } from '../geometry'
-import type { CircleShape, PointsShape, TextShape } from '../model'
+import type { CircleShape, PointsShape, PolygonShape, RectShape, Shape, TextShape, WallShape } from '../model'
+import { definitionOf, withPoints } from '../shapes'
 import { usePlanStore } from '../store'
 import { theme } from '../theme'
 import { trackPointer } from './pointer'
+import type { RectBridge } from './rectBridge'
 
 const HANDLE_PX = 5 // handle radius in screen pixels
 const HIT_PX = 10 // minimum screen width of a clickable line
@@ -31,62 +32,119 @@ function selectOnMouseDown(id: string, interactive: boolean) {
   }
 }
 
-interface NodeProps<T> {
-  shape: T
+export interface ShapeNodeProps<S extends Shape> {
+  shape: S
   selected: boolean
   /** Select tool active and not in pan mode. */
   interactive: boolean
+  /** Pixels per meter, for things that must keep a constant on-screen size. */
+  scale: number
+  /** Shared with the canvas' Transformer; only rectangles use it. */
+  rects: RectBridge
 }
 
-export function PointsNode({
-  shape,
-  selected,
-  interactive,
-  scale,
-}: NodeProps<PointsShape> & { scale: number }) {
-  const live = usePlanStore((s) =>
-    selected && s.live?.type === shape.type && 'points' in s.live ? s.live : null,
-  )
-  const points = live ? live.points : shape.points
-  const wall = shape.type === 'wall'
-  const thickness = shape.type === 'wall' ? shape.thickness : 0
-  const color = selected ? theme.accent : wall ? theme.wallStroke : theme.lavender
+export interface ShapeHandlesProps<S extends Shape> {
+  shape: S
+  scale: number
+}
 
+export function RectNode({ shape, selected, interactive, rects }: ShapeNodeProps<RectShape>) {
   return (
-    <Line
-      points={flat(points)}
-      closed={!wall}
-      fill={wall ? undefined : selected ? theme.shapeFillSelected : theme.shapeFill}
-      stroke={color}
-      // Walls are drawn with their real thickness (meters, scales with zoom); the click target
-      // is at least HIT_PX screen pixels wide.
-      strokeWidth={wall ? thickness : 1.5}
-      strokeScaleEnabled={wall}
-      hitStrokeWidth={wall ? Math.max(thickness, HIT_PX / scale) : HIT_PX}
-      lineJoin={wall ? 'miter' : 'round'}
-      lineCap="butt"
+    <Rect
+      ref={(node) => {
+        if (node) return rects.register(shape.id, node)
+      }}
+      x={shape.x}
+      y={shape.y}
+      width={shape.width}
+      height={shape.height}
+      fill={selected ? theme.shapeFillSelected : theme.shapeFill}
+      stroke={selected ? theme.accent : theme.lavender}
+      strokeWidth={1.5}
+      strokeScaleEnabled={false}
       draggable={interactive}
       onMouseDown={selectOnMouseDown(shape.id, interactive)}
       onDragMove={(e) => {
-        // Konva derives the node position from the pointer at drag start, so resetting it to the
-        // origin each event is safe: the live (snapped) points are what gets rendered.
-        const dx = snap(e.target.x(), SNAP_STEP)
-        const dy = snap(e.target.y(), SNAP_STEP)
-        e.target.position(ORIGIN)
-        usePlanStore.getState().setLive(withPoints(shape, translatePoints(shape.points, dx, dy)))
+        e.target.position({ x: snap(e.target.x(), SNAP_STEP), y: snap(e.target.y(), SNAP_STEP) })
+        rects.setLive(shape.id)
         trackPointer(e.target.getStage())
       }}
       onDragEnd={(e) => {
-        e.target.position(ORIGIN)
         const store = usePlanStore.getState()
-        if (store.live && 'points' in store.live) store.updateShape(shape.id, { points: store.live.points })
+        store.updateShape(shape.id, { x: e.target.x(), y: e.target.y() })
         store.setLive(null)
       }}
+      onTransform={(e) => {
+        rects.setLive(shape.id)
+        trackPointer(e.target.getStage())
+      }}
+      onTransformEnd={() => rects.commit(shape.id)}
     />
   )
 }
 
-export function TextNode({ shape, selected, interactive }: NodeProps<TextShape>) {
+/** Selection, live points and snapped move shared by polygons and walls. */
+function usePointsGesture(shape: PointsShape, selected: boolean, interactive: boolean) {
+  const live = usePlanStore((s) =>
+    selected && s.live?.type === shape.type && 'points' in s.live ? s.live : null,
+  )
+  return {
+    points: live ? live.points : shape.points,
+    draggable: interactive,
+    onMouseDown: selectOnMouseDown(shape.id, interactive),
+    onDragMove: (e: KonvaEventObject<DragEvent>) => {
+      // Konva derives the node position from the pointer at drag start, so resetting it to the
+      // origin each event is safe: the live (snapped) points are what gets rendered.
+      const dx = snap(e.target.x(), SNAP_STEP)
+      const dy = snap(e.target.y(), SNAP_STEP)
+      e.target.position(ORIGIN)
+      usePlanStore.getState().setLive(withPoints(shape, translatePoints(shape.points, dx, dy)))
+      trackPointer(e.target.getStage())
+    },
+    onDragEnd: (e: KonvaEventObject<DragEvent>) => {
+      e.target.position(ORIGIN)
+      const store = usePlanStore.getState()
+      if (store.live && 'points' in store.live) store.updateShape(shape.id, { points: store.live.points })
+      store.setLive(null)
+    },
+  }
+}
+
+export function PolygonNode({ shape, selected, interactive }: ShapeNodeProps<PolygonShape>) {
+  const { points, ...gesture } = usePointsGesture(shape, selected, interactive)
+  return (
+    <Line
+      {...gesture}
+      points={flat(points)}
+      closed
+      fill={selected ? theme.shapeFillSelected : theme.shapeFill}
+      stroke={selected ? theme.accent : theme.lavender}
+      strokeWidth={1.5}
+      strokeScaleEnabled={false}
+      hitStrokeWidth={HIT_PX}
+      lineJoin="round"
+      lineCap="butt"
+    />
+  )
+}
+
+/** Walls are drawn with their real thickness (meters, scales with zoom); the click target is at least HIT_PX wide. */
+export function WallNode({ shape, selected, interactive, scale }: ShapeNodeProps<WallShape>) {
+  const { points, ...gesture } = usePointsGesture(shape, selected, interactive)
+  return (
+    <Line
+      {...gesture}
+      points={flat(points)}
+      stroke={selected ? theme.accent : theme.wallStroke}
+      strokeWidth={shape.thickness}
+      hitStrokeWidth={Math.max(shape.thickness, HIT_PX / scale)}
+      lineJoin="miter"
+      lineCap="butt"
+    />
+  )
+}
+
+export function TextNode({ shape, selected, interactive }: ShapeNodeProps<TextShape>) {
   const editing = usePlanStore((s) => s.textEdit?.id === shape.id)
   const live = usePlanStore((s) => (selected && s.live?.type === 'text' ? s.live : null))
 
@@ -124,7 +182,7 @@ export function TextNode({ shape, selected, interactive }: NodeProps<TextShape>)
   )
 }
 
-export function CircleNode({ shape, selected, interactive }: NodeProps<CircleShape>) {
+export function CircleNode({ shape, selected, interactive }: ShapeNodeProps<CircleShape>) {
   const live = usePlanStore((s) => (selected && s.live?.type === 'circle' ? s.live : null))
 
   return (
@@ -215,12 +273,12 @@ function MidpointHandle({ x, y, scale, onInsert }: { x: number; y: number; scale
 }
 
 /** Vertex handles and edge "+" handles of a selected polygon or wall (constant pixel size at any zoom). */
-export function PointsHandles({ shape, scale }: { shape: PointsShape; scale: number }) {
+export function PointsHandles({ shape, scale }: ShapeHandlesProps<PointsShape>) {
   const live = usePlanStore((s) => (s.live?.type === shape.type && 'points' in s.live ? s.live : null))
   const activeVertex = usePlanStore((s) => s.activeVertex)
   const points = live ? live.points : shape.points
   // Hide the "+" handles while a gesture is in progress.
-  const midpoints = live ? [] : edgeMidpoints(points, shape.type === 'polygon', SNAP_STEP)
+  const midpoints = live ? [] : edgeMidpoints(points, definitionOf(shape).closed, SNAP_STEP)
 
   return (
     <>
@@ -259,7 +317,7 @@ export function PointsHandles({ shape, scale }: { shape: PointsShape; scale: num
 }
 
 /** Radius handle on the right edge of a selected circle. */
-export function CircleHandle({ shape, scale }: { shape: CircleShape; scale: number }) {
+export function CircleHandle({ shape, scale }: ShapeHandlesProps<CircleShape>) {
   const live = usePlanStore((s) => (s.live?.type === 'circle' ? s.live : null))
   const radius = live ? live.radius : shape.radius
   // Follows the circle while it is being moved (live holds the snapped centre).

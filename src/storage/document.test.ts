@@ -79,3 +79,16 @@ describe('parseDocument', () => {
     })
   })
 })
+
+describe('parseDocument key order', () => {
+  it('writes id first, then the fields in the order the app creates them, so saved JSON text is stable', () => {
+    const result = parseDocument(doc(rect, poly, wall, circle, text))
+    expect(result?.shapes.map((s) => Object.keys(s))).toEqual([
+      ['id', 'type', 'x', 'y', 'width', 'height'],
+      ['id', 'type', 'points'],
+      ['id', 'type', 'points', 'thickness'],
+      ['id', 'type', 'cx', 'cy', 'radius'],
+      ['id', 'type', 'x', 'y', 'text', 'size'],
+    ])
+  })
+})

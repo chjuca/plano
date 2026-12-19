@@ -1,4 +1,5 @@
-import { measure, measureDraft, type Measurement } from '../geometry'
+import { measureDraft } from '../geometry'
+import { definitionOf } from '../shapes'
 import { saveLabel } from '../storage/status'
 import { strings } from '../strings'
 import { usePlanStore } from '../store'
@@ -14,45 +15,6 @@ function Item({ label, value }: { label: string; value: string }) {
       <strong>{value}</strong>
     </span>
   )
-}
-
-function MeasurementItems({ m }: { m: Measurement }) {
-  const area = (value: number) => <Item label={status.area} value={`${fmt(value)} ${units.squareMeters}`} />
-  switch (m.kind) {
-    case 'rect':
-      return (
-        <>
-          <Item label={status.size} value={`${fmt(m.width)} × ${fmt(m.height)} ${units.meters}`} />
-          {area(m.area)}
-        </>
-      )
-    case 'polygon':
-      return (
-        <>
-          {area(m.area)}
-          <Item label={status.perimeter} value={`${fmt(m.perimeter)} ${units.meters}`} />
-          <Item label={status.points} value={String(m.vertices)} />
-        </>
-      )
-    case 'wall':
-      return (
-        <>
-          <Item label={status.length} value={`${fmt(m.length)} ${units.meters}`} />
-          <Item label={status.segments} value={String(m.segments)} />
-        </>
-      )
-    case 'text':
-      return <Item label={status.text} value={m.text} />
-    case 'circle':
-      return (
-        <>
-          <Item label={status.radius} value={`${fmt(m.radius)} ${units.meters}`} />
-          <Item label={status.diameter} value={`${fmt(m.diameter)} ${units.meters}`} />
-          {area(m.area)}
-          <Item label={status.circumference} value={`${fmt(m.circumference)} ${units.meters}`} />
-        </>
-      )
-  }
 }
 
 export function StatusBar() {
@@ -83,7 +45,10 @@ export function StatusBar() {
           )}
         </>
       ) : (
-        geometry && <MeasurementItems m={measure(geometry)} />
+        geometry &&
+        definitionOf(geometry)
+          .statusItems(geometry)
+          .map((cell) => <Item key={cell.label} label={cell.label} value={cell.value} />)
       )}
       <span
         className={saveState === 'failed' ? 'save-status save-status-failed' : 'save-status'}

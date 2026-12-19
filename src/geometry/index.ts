@@ -1,5 +1,5 @@
 import { MAX_TEXT_LENGTH, MIN_POINTS } from '../model'
-import type { Point, PointsGeometry, PointsShape, Rect, ShapeGeometry } from '../model'
+import type { Point, Rect } from '../model'
 
 /** Editing grid step (m) that drawing, moving and resizing snap to. */
 export const SNAP_STEP = 0.5
@@ -191,13 +191,6 @@ export function canFinishDraft(kind: 'polygon' | 'wall', points: readonly Point[
   return distinctCount(points) >= MIN_POINTS[kind]
 }
 
-/** The same shape with new points (keeps the wall thickness). */
-export function withPoints(shape: PointsShape | PointsGeometry, points: Point[]): PointsGeometry {
-  return shape.type === 'wall'
-    ? { type: 'wall', points, thickness: shape.thickness }
-    : { type: 'polygon', points }
-}
-
 export interface EdgeMidpoint {
   /** Edge from points[edge] to points[(edge + 1) % n]. */
   edge: number
@@ -285,40 +278,6 @@ export function snapRadius(center: Point, point: Point, step: number): number {
 // ---------------------------------------------------------------------------
 // Measurements
 // ---------------------------------------------------------------------------
-
-export type Measurement =
-  | { kind: 'rect'; width: number; height: number; area: number }
-  | { kind: 'polygon'; area: number; perimeter: number; vertices: number }
-  | { kind: 'circle'; radius: number; diameter: number; area: number; circumference: number }
-  | { kind: 'wall'; length: number; segments: number }
-  | { kind: 'text'; text: string }
-
-/** What the status bar shows for a shape (or an in-progress gesture). */
-export function measure(g: ShapeGeometry): Measurement {
-  switch (g.type) {
-    case 'rect':
-      return { kind: 'rect', width: g.width, height: g.height, area: rectArea(g) }
-    case 'polygon':
-      return {
-        kind: 'polygon',
-        area: polygonArea(g.points),
-        perimeter: polygonPerimeter(g.points),
-        vertices: g.points.length,
-      }
-    case 'circle':
-      return {
-        kind: 'circle',
-        radius: g.radius,
-        diameter: g.radius * 2,
-        area: circleArea(g.radius),
-        circumference: circleCircumference(g.radius),
-      }
-    case 'wall':
-      return { kind: 'wall', length: polylineLength(g.points), segments: Math.max(0, g.points.length - 1) }
-    case 'text':
-      return { kind: 'text', text: g.text }
-  }
-}
 
 export interface DraftMeasurement {
   vertices: number

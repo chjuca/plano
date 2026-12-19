@@ -2,16 +2,7 @@ import type Konva from 'konva'
 import type { KonvaEventObject } from 'konva/lib/Node'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Circle, Layer, Rect, Stage, Transformer } from 'react-konva'
-import {
-  MIN_SHAPE_SIZE,
-  SNAP_STEP,
-  isEmptyRect,
-  rectFromNodeAttrs,
-  rectFromPoints,
-  snap,
-  snapPoint,
-  snapRadius,
-} from '../geometry'
+import { MIN_SHAPE_SIZE, SNAP_STEP, isEmptyRect, rectFromPoints, snapPoint, snapRadius } from '../geometry'
 import { isDoubleClickOnLastPoint, type ClickSample, type PlacedClick } from '../input/clicks'
 import { useEditorKeys } from '../hooks/useEditorKeys'
 import { useWindowSize } from '../hooks/useWindowSize'
@@ -22,8 +13,8 @@ import { theme } from '../theme'
 import { isNearWorldPoint, panBy, screenToWorld, snapScreenBox, zoomAt } from '../viewport'
 import { CLOSE_RADIUS_PX, DraftPreview } from './DraftPreview'
 import { Grid } from './Grid'
-import { trackPointer } from './pointer'
-import { CircleHandle, CircleNode, PointsHandles, PointsNode, TextNode } from './ShapeNodes'
+import { createRectBridge } from './rectBridge'
+import { componentsOf } from './shapeComponents'
 
 const WHEEL_SENSITIVITY = 0.0015
 
@@ -53,7 +44,7 @@ export function Canvas() {
   const lastClickRef = useRef<PlacedClick | null>(null)
   const stageRef = useRef<Konva.Stage>(null)
   const transformerRef = useRef<Konva.Transformer>(null)
-  const nodes = useRef(new Map<string, Konva.Rect>())
+  const [rects] = useState(createRectBridge)
 
   const setDraft = useCallback((next: Gesture | null) => {
     draftRef.current = next
@@ -80,10 +71,10 @@ export function Canvas() {
   useEffect(() => {
     const tr = transformerRef.current
     if (!tr) return
-    const node = selectedId && tool === 'select' && !spaceHeld ? nodes.current.get(selectedId) : undefined
+    const node = selectedId && tool === 'select' && !spaceHeld ? rects.get(selectedId) : undefined
     tr.nodes(node ? [node] : [])
     tr.getLayer()?.batchDraw()
-  }, [selectedId, tool, spaceHeld, shapes])
+  }, [selectedId, tool, spaceHeld, shapes, rects])
 
   // Finish drawing / panning even if the mouse is released outside the stage
   useEffect(() => {
@@ -199,43 +190,11 @@ export function Canvas() {
     store.setViewport(zoomAt(store.viewport, pos, Math.exp(-delta * WHEEL_SENSITIVITY)))
   }
 
-  const liveFromNode = (id: string) => {
-    const node = nodes.current.get(id)
-    if (!node) return null
-    return rectFromNodeAttrs(
-      {
-        x: node.x(),
-        y: node.y(),
-        width: node.width(),
-        height: node.height(),
-        scaleX: node.scaleX(),
-        scaleY: node.scaleY(),
-      },
-      SNAP_STEP,
-      MIN_SHAPE_SIZE,
-    )
-  }
-
-  const setLiveRect = (id: string) => {
-    const rect = liveFromNode(id)
-    usePlanStore.getState().setLive(rect ? { type: 'rect', ...rect } : null)
-  }
-
-  const commitTransform = (id: string) => {
-    const node = nodes.current.get(id)
-    const snapped = liveFromNode(id)
-    if (!node || !snapped) return
-    node.scale({ x: 1, y: 1 })
-    node.setAttrs(snapped)
-    const store = usePlanStore.getState()
-    store.updateShape(id, snapped)
-    store.setLive(null)
-  }
-
   const rectPreview = draft?.kind === 'rect' ? rectFromPoints(draft.start, draft.current) : null
   const circlePreview = draft?.kind === 'circle' && draft.radius >= MIN_SHAPE_SIZE ? draft : null
   const interactive = tool === 'select' && !spaceHeld
   const selectedShape = shapes.find((sh) => sh.id === selectedId)
+  const Handles = selectedShape && interactive ? componentsOf(selectedShape).Handles : undefined
 
   return (
     <div className="canvas" role="application" aria-label={strings.canvasLabel}>
@@ -256,65 +215,15 @@ export function Canvas() {
         <Grid viewport={viewport} width={width} height={height} />
         <Layer>
           {shapes.map((shape) => {
-            const selected = shape.id === selectedId
-            if (shape.type === 'polygon' || shape.type === 'wall') {
-              return (
-                <PointsNode
-                  key={shape.id}
-                  shape={shape}
-                  selected={selected}
-                  interactive={interactive}
-                  scale={viewport.scale}
-                />
-              )
-            }
-            if (shape.type === 'text') {
-              return <TextNode key={shape.id} shape={shape} selected={selected} interactive={interactive} />
-            }
-            if (shape.type === 'circle') {
-              return <CircleNode key={shape.id} shape={shape} selected={selected} interactive={interactive} />
-            }
+            const { Node } = componentsOf(shape)
             return (
-              <Rect
+              <Node
                 key={shape.id}
-                ref={(node) => {
-                  if (node) nodes.current.set(shape.id, node)
-                  return () => {
-                    nodes.current.delete(shape.id)
-                  }
-                }}
-                x={shape.x}
-                y={shape.y}
-                width={shape.width}
-                height={shape.height}
-                fill={selected ? theme.shapeFillSelected : theme.shapeFill}
-                stroke={selected ? theme.accent : theme.lavender}
-                strokeWidth={1.5}
-                strokeScaleEnabled={false}
-                draggable={tool === 'select' && !spaceHeld}
-                onMouseDown={(e) => {
-                  if (tool !== 'select' || spaceHeld || e.evt.button !== 0) return
-                  usePlanStore.getState().select(shape.id)
-                  e.cancelBubble = true
-                }}
-                onDragMove={(e) => {
-                  e.target.position({
-                    x: snap(e.target.x(), SNAP_STEP),
-                    y: snap(e.target.y(), SNAP_STEP),
-                  })
-                  setLiveRect(shape.id)
-                  trackPointer(e.target.getStage())
-                }}
-                onDragEnd={(e) => {
-                  const store = usePlanStore.getState()
-                  store.updateShape(shape.id, { x: e.target.x(), y: e.target.y() })
-                  store.setLive(null)
-                }}
-                onTransform={(e) => {
-                  setLiveRect(shape.id)
-                  trackPointer(e.target.getStage())
-                }}
-                onTransformEnd={() => commitTransform(shape.id)}
+                shape={shape}
+                selected={shape.id === selectedId}
+                interactive={interactive}
+                scale={viewport.scale}
+                rects={rects}
               />
             )
           })}
@@ -340,12 +249,7 @@ export function Canvas() {
               listening={false}
             />
           )}
-          {interactive && (selectedShape?.type === 'polygon' || selectedShape?.type === 'wall') && (
-            <PointsHandles shape={selectedShape} scale={viewport.scale} />
-          )}
-          {interactive && selectedShape?.type === 'circle' && (
-            <CircleHandle shape={selectedShape} scale={viewport.scale} />
-          )}
+          {selectedShape && Handles && <Handles shape={selectedShape} scale={viewport.scale} />}
           <DraftPreview />
           <Transformer
             ref={transformerRef}

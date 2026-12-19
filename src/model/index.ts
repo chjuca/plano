@@ -3,6 +3,7 @@ export { DEFAULT_TEXT_SIZE, DEFAULT_WALL_THICKNESS, MAX_TEXT_LENGTH, MIN_POINTS 
 export type {
   CircleShape,
   PlanDocument,
+  PlanElement,
   Point,
   PointsGeometry,
   PointsShape,
@@ -11,6 +12,7 @@ export type {
   RectShape,
   Shape,
   ShapeGeometry,
+  ShapeType,
   TextShape,
   Tool,
   WallShape,

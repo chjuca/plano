@@ -11,14 +11,13 @@ import {
   DEFAULT_TEXT_SIZE,
   isSameDocument,
   DEFAULT_WALL_THICKNESS,
-  MIN_POINTS,
   type PlanDocument,
   type Point,
-  type PointsShape,
   type Shape,
   type ShapeGeometry,
   type Tool,
 } from '../model'
+import { definitionOf, isPointsShape } from '../shapes'
 import { canRedo, canUndo, push, redo, undo } from '../history'
 import type { SaveState } from '../storage/status'
 import { DEFAULT_VIEWPORT, type Viewport } from '../viewport'
@@ -48,8 +47,6 @@ export interface TextEdit {
   /** Current text when editing an existing label, null when creating one. */
   initial: string | null
 }
-
-const isPointsShape = (s: Shape | undefined): s is PointsShape => s?.type === 'polygon' || s?.type === 'wall'
 
 export interface PlanState {
   /** The current plan (the "present" of the history). Every user change goes through the history. */
@@ -227,7 +224,7 @@ export const usePlanStore = create<PlanState>((set, get) => ({
   insertVertex: (id, edge) => {
     const shape = get().document.shapes.find((sh) => sh.id === id)
     if (!isPointsShape(shape)) return
-    const result = insertVertexAtEdge(shape.points, edge, shape.type === 'polygon', SNAP_STEP)
+    const result = insertVertexAtEdge(shape.points, edge, definitionOf(shape).closed, SNAP_STEP)
     if (!result) return
     get().updateShape(id, { points: result.points })
     set({ activeVertex: result.index })
@@ -237,7 +234,7 @@ export const usePlanStore = create<PlanState>((set, get) => ({
     const { selectedId, activeVertex, document } = get()
     const shape = document.shapes.find((sh) => sh.id === selectedId)
     if (!isPointsShape(shape) || activeVertex === null) return false
-    const points = removeVertexAt(shape.points, activeVertex, MIN_POINTS[shape.type])
+    const points = removeVertexAt(shape.points, activeVertex, definitionOf(shape).minPoints)
     if (!points) return false
     get().updateShape(shape.id, { points })
     set({ activeVertex: null })
