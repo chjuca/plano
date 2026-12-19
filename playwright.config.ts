@@ -1,7 +1,10 @@
 import { defineConfig, devices } from '@playwright/test'
 
 const ci = Boolean(process.env.CI)
-const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:4173/'
+// The app is served under BASE_PATH (e.g. /plano/ for the Pages build), so by default the tests
+// derive their URL from it; E2E_BASE_URL overrides it.
+const basePath = process.env.BASE_PATH ?? '/'
+const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:4173${basePath}`
 
 export default defineConfig({
   testDir: 'e2e',

@@ -10,7 +10,13 @@ permissions:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Superseded pull request runs are cancelled; a run on main (which may be deploying) never is.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # One base path for the whole workflow: the build, the preview server that serves it and the
+  # URL the e2e tests open (derived from it in playwright.config.ts) cannot drift apart.
+  BASE_PATH: /plano/
 
 jobs:
   test:
@@ -26,15 +32,10 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
-      - name: Build
-        run: pnpm build
-        env:
-          BASE_PATH: /plano/
+      - run: pnpm build
       - run: pnpm exec playwright install --with-deps chromium
       - name: End-to-end tests
         run: pnpm e2e
-        env:
-          E2E_BASE_URL: http://localhost:4173/plano/
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@v4

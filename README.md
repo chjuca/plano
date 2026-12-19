@@ -86,10 +86,17 @@ pnpm e2e         # end-to-end tests (Playwright, Chromium)
 
 The end-to-end tests drive the UI only and read results through the UI and `localStorage`. Environment variables:
 
-- `E2E_BASE_URL` — where the app is served (default `http://localhost:4173/`; CI uses `http://localhost:4173/plano/`).
+- `BASE_PATH` — the path the app is served under (default `/`). The tests open `http://localhost:4173` + `BASE_PATH`; the build and the preview server read the same variable, so set it for both.
+- `E2E_BASE_URL` — overrides the full URL the tests open.
 - `PW_CHANNEL=chrome` — use an installed Chrome instead of the downloaded Chromium.
 
-Locally `pnpm e2e` starts `pnpm dev` on port 4173 (or reuses a running server); on CI it serves the production build with `pnpm preview`.
+Locally `pnpm e2e` starts `pnpm dev` on port 4173 (or reuses a running server); with `CI=1` it serves the production build with `pnpm preview`. To reproduce CI:
+
+```sh
+export BASE_PATH=/plano/
+pnpm build
+CI=1 pnpm e2e
+```
 
 ## CI and deploy
 
