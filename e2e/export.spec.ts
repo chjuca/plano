@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { expect, test, type Page } from '@playwright/test'
-import { chooseTool, circle, openApp, plan, rect, text, tool } from './helpers'
+import { chooseTool, circle, clickScreen, openApp, plan, rect, text, tool } from './helpers'
 
 const exportButton = (page: Page) => page.getByRole('button', { name: 'Export', exact: true })
 const item = (page: Page, name: string) => page.getByRole('menuitem', { name })
@@ -44,7 +44,7 @@ test('with an empty plan only Import is enabled; clicking outside closes the men
   await expect(item(page, 'Import JSON…')).toBeEnabled()
   await expect(item(page, 'Import JSON…')).toBeFocused()
 
-  await page.mouse.click(700, 400)
+  await clickScreen(page, 700, 400)
   await expect(page.getByRole('menu')).toBeHidden()
 })
 

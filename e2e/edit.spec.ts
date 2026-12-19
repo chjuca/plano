@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
-import { circle, clickAt, dragAt, expectStored, openApp, plan, polygon, rect, text } from './helpers'
+import { DEFAULT_VIEWPORT } from '../src/viewport'
+import { circle, clickAt, dblclickAt, dragAt, expectStored, openApp, plan, polygon, rect, text } from './helpers'
 
 test('moves a rectangle, snapped to the grid', async ({ page }) => {
   await openApp(page, { plan: plan(rect('r', 3, 2, 4, 3)) })
@@ -49,8 +50,8 @@ test('drags a vertex to a new snapped position', async ({ page }) => {
 
 test('edits a label in place with a double-click', async ({ page }) => {
   await openApp(page, { plan: plan(text('t', 4, 4, 'Old')) })
-  const p = { x: 4 * 50 + 96 + 12, y: 4 * 50 + 64 + 10 }
-  await page.mouse.dblclick(p.x, p.y)
+  // A point inside the label, 12 px right of and 10 px below its top-left corner at (4, 4) m.
+  await dblclickAt(page, 4 + 12 / DEFAULT_VIEWPORT.scale, 4 + 10 / DEFAULT_VIEWPORT.scale)
   const input = page.getByLabel('Label text')
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('Old')

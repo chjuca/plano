@@ -40,9 +40,33 @@ export function at(x: number, y: number): Pt {
   return { x: x * DEFAULT_VIEWPORT.scale + DEFAULT_VIEWPORT.offsetX, y: y * DEFAULT_VIEWPORT.scale + DEFAULT_VIEWPORT.offsetY }
 }
 
+/**
+ * Resolves once the page has painted. Konva repaints a layer, and its hit canvas, on the next
+ * animation frame, so a click that arrives in the same frame as the previous interaction is
+ * hit-tested against the old picture (e.g. before a newly selected shape's handles exist).
+ * A person sees the result of one action before starting the next; the pointer helpers wait the
+ * same way so no spec needs its own wait.
+ */
+export async function nextPaint(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))),
+  )
+}
+
+export async function clickScreen(page: Page, x: number, y: number): Promise<void> {
+  await page.mouse.click(x, y)
+  await nextPaint(page)
+}
+
 export async function clickAt(page: Page, x: number, y: number): Promise<void> {
   const p = at(x, y)
-  await page.mouse.click(p.x, p.y)
+  await clickScreen(page, p.x, p.y)
+}
+
+export async function dblclickAt(page: Page, x: number, y: number): Promise<void> {
+  const p = at(x, y)
+  await page.mouse.dblclick(p.x, p.y)
+  await nextPaint(page)
 }
 
 export async function dragAt(page: Page, from: Pt, to: Pt): Promise<void> {
@@ -52,6 +76,7 @@ export async function dragAt(page: Page, from: Pt, to: Pt): Promise<void> {
   await page.mouse.down()
   await page.mouse.move(b.x, b.y, { steps: 8 })
   await page.mouse.up()
+  await nextPaint(page)
 }
 
 /** The shapes autosaved to localStorage (read back through the page, not through the app's store). */
